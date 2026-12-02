@@ -307,6 +307,48 @@ def test_or_lists():
     assert rowcheck.cmp_memory_gb(8, "4 or 6 GB LPDDR4 RAM", "Memory") == rowcheck.CONFLICT
 
 
+JA_BOX = """
+<table class="infobox">
+<tr><th colspan="2" class="infobox-above">au HTC J One HTL22</th></tr>
+<tr><th>発売日</th><td>2013年 6月1日 (ホワイトメタル) 2013年6月上旬</td></tr>
+<tr><th>サイズ</th><td>約138 × 69 × 10.5 mm</td></tr>
+<tr><th>質量</th><td>約157 g</td></tr>
+<tr><th>バッテリー</th><td>2300mAh</td></tr>
+<tr><th>メインディスプレイ</th><td>4.7インチフルHD 1080×1920</td></tr>
+</table>
+"""
+
+
+def test_japanese_infobox():
+    url = "https://ja.wikipedia.org/wiki/HTL22"
+    ref = rowcheck.page_ref(url)
+    assert ref == PageRef("HTL22", lang="ja") and ref.key == "ja:HTL22"
+    pg = rowcheck.Page(ref, 5, tuple(rowcheck.tables_from_html(JA_BOX)))
+    rec = {"name": "HTL22", "brand": "htc", "release_date": "2013-06-01", "weight_g": 157.0,
+           "battery_mah": 2300, "display": {"size_inch": 4.7, "resolution": "1080x1920"}}
+    got = decide(rec, "smartphone", pg)
+    assert got.decision == CONFIRM
+    assert set(got.agreements) == {"release_date", "weight_g", "battery_mah",
+                                   "display.size_inch", "display.resolution"}
+    assert decide({**rec, "release_date": "2013-07-01"}, "smartphone", pg).decision == CONTRADICT
+    assert decide({**rec, "release_date": "2013-06-02"}, "smartphone", pg).decision == CONTRADICT
+
+
+def test_subject_named_by_model_number_in_the_infobox_title():
+    html = """<table class="infobox">
+    <tr><th colspan="2" class="infobox-above">W 리액션 SK-S100</th></tr>
+    <tr><th>발매</th><td>2010년 10월 13일</td></tr>
+    <tr><th>무게</th><td>130 g</td></tr></table>"""
+    ref = rowcheck.page_ref("https://ko.wikipedia.org/wiki/W_%EB%A6%AC%EC%95%A1%EC%85%98")
+    assert ref is not None and ref.lang == "ko"
+    pg = rowcheck.Page(ref, 5, tuple(rowcheck.tables_from_html(html)))
+    rec = {"name": "SK Telesys SK-S100 W Reaction", "brand": "sk-telesys",
+           "model_numbers": ["SK-S100"], "release_date": "2010-10-13", "weight_g": 130.0}
+    assert decide(rec, "smartphone", pg).decision == CONFIRM
+    assert decide({**rec, "model_numbers": ["SK-S150"]}, "smartphone", pg).decision == NOTFOUND
+    assert rowcheck.page_ref("https://de.wikipedia.org/wiki/CPU") is None
+
+
 def test_free_text_mismatch_is_not_a_conflict():
     html = """<table class="wikitable">
     <tr><th>Model number</th><th>Fab</th><th>GPU</th><th>Released</th></tr>

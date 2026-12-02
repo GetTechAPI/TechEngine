@@ -40,7 +40,9 @@ from .common import STATE_DIR
 
 CACHE_PATH = STATE_DIR / "rowcheck_cache.jsonl"
 USER_AGENT = "TechEngine/0.1 (https://github.com/GetTechAPI/TechEngine; source verification)"
-API = "https://en.wikipedia.org/w/api.php"
+API = "https://{lang}.wikipedia.org/w/api.php"
+# Editions whose articles can be read; the device labels below cover these.
+LANGUAGES = ("en", "ja", "ko")
 
 CONFIRM = "confirm"
 CONTRADICT = "contradict"
@@ -94,31 +96,37 @@ def title_family(title: str, makers: Iterable[str] = ()) -> str:
 class PageRef:
     title: str
     oldid: int | None = None  # a pinned revision, when the citation carries one
+    lang: str = "en"
 
     @property
     def key(self) -> str:
-        return f"{self.title}@{self.oldid}" if self.oldid else self.title
+        key = f"{self.title}@{self.oldid}" if self.oldid else self.title
+        return key if self.lang == "en" else f"{self.lang}:{key}"
 
 
 def page_ref(url: Any) -> PageRef | None:
-    """The article (and pinned revision) an English Wikipedia URL points at."""
+    """The article (and pinned revision) a readable Wikipedia URL points at."""
     if not isinstance(url, str):
         return None
     try:
         parsed = urlparse(url)
     except ValueError:
         return None
-    if parsed.scheme not in {"http", "https"} or parsed.netloc.lower() != "en.wikipedia.org":
+    lang, _, site = parsed.netloc.lower().partition(".")
+    if (parsed.scheme not in {"http", "https"} or site != "wikipedia.org"
+            or lang not in LANGUAGES):
         return None
     if parsed.path.startswith("/wiki/"):
         title = unquote(parsed.path[len("/wiki/"):])
-        return PageRef(title.replace(" ", "_")) if title else None
+        return PageRef(title.replace(" ", "_"), lang=lang) if title else None
     if parsed.path == "/w/index.php":
         query = parse_qs(parsed.query)
         title = (query.get("title") or [""])[0]
         oldid = (query.get("oldid") or [""])[0]
         if title:
-            return PageRef(title.replace(" ", "_"), int(oldid) if oldid.isdigit() else None)
+            return PageRef(
+                title.replace(" ", "_"), int(oldid) if oldid.isdigit() else None, lang
+            )
     return None
 
 
@@ -220,6 +228,18 @@ def _unknown(cell: str) -> bool:
     return not cell or cell.strip(" ?-–—") == "" or cell.lower() in {"n/a", "unknown", "tba"}
 
 
+_CJK_DATE_RE = re.compile(
+    r"((?:19|20)\d{2})\s*[年년]\s*(\d{1,2})\s*[月월](?:\s*(\d{1,2})\s*[日일])?"
+)
+
+
+def _cjk_dates(cell: str) -> list[tuple[int, int, int | None]]:
+    """'2013年6月1日' and '2010년 5월' as (year, month, day or None)."""
+    return [
+        (int(y), int(m), int(d) if d else None) for y, m, d in _CJK_DATE_RE.findall(cell)
+    ]
+
+
 def cmp_release(value: Any, cell: str, _label: str) -> str:
     """A full date must match to the day; otherwise the year must be named.
 
@@ -230,6 +250,15 @@ def cmp_release(value: Any, cell: str, _label: str) -> str:
     years = {int(y) for y in _YEAR_RE.findall(cell)}
     if not years:
         return NA
+    stated = _cjk_dates(cell)
+    if stated and len(value) >= 7 and value[5:7] != "01":
+        # A month the record claims must be a month the article states.
+        if not any((y, m) == (int(value[:4]), int(value[5:7])) for y, m, _d in stated):
+            return CONFLICT
+        days = [d for y, m, d in stated if (y, m) == (int(value[:4]), int(value[5:7])) and d]
+        if len(value) >= 10 and not value[:10].endswith("-01") and days:
+            return AGREE if int(value[8:10]) in days else CONFLICT
+        return AGREE
     if len(value) >= 10 and len(years) == 1 and not value[:10].endswith("-01"):
         exact = parse_date(cell)
         if exact is not None and exact.day != 1:
@@ -252,7 +281,7 @@ def _cmp_unit(units: dict[str, float], label_units: dict[str, float]) -> Compare
     # '4/6/8 GB' and '4 or 6 GB' give every value in that unit.
     unit_re = re.compile(
         r"((?:\d+(?:[.,]\d+)*\s*(?:/|\bor\b)\s*)*\d+(?:[.,]\d+)*)\s*("
-        + "|".join(sorted(units, key=len, reverse=True)) + r")\b",
+        + "|".join(sorted(units, key=len, reverse=True)) + r")(?![A-Za-z])",
         re.IGNORECASE,
     )
 
@@ -296,7 +325,8 @@ cmp_mhz = _cmp_unit({"mhz": 1.0, "ghz": 1000.0}, {"mhz": 1.0, "ghz": 1000.0})
 
 cmp_gram = _cmp_unit({"g": 1.0, "kg": 1000.0}, {"(g)": 1.0, "(kg)": 1000.0, "grams": 1.0})
 cmp_inch = _cmp_unit(
-    {"inches": 1.0, "inch": 1.0, "in": 1.0}, {"(in)": 1.0, "inch": 1.0, "(″)": 1.0}
+    {"inches": 1.0, "inch": 1.0, "in": 1.0, "インチ": 1.0, "인치": 1.0},
+    {"(in)": 1.0, "inch": 1.0, "(″)": 1.0},
 )
 cmp_mah = _cmp_unit({"mah": 1.0}, {"mah": 1.0})
 cmp_storage_gb = _cmp_unit({"gb": 1.0, "tb": 1024.0, "mb": 1 / 1024}, {"(gb)": 1.0})
@@ -367,15 +397,20 @@ _RELEASE = _spec(
 )
 
 _DEVICE_RELEASE = _spec(
-    "release_date", r"release|launch|introduc|announc|availab|\bdate\b|\byear\b",
-    cmp_release, r"price|discontinu|end of|eol|os |android|update",
+    "release_date",
+    r"release|launch|introduc|announc|availab|\bdate\b|\byear\b|発売|출시|발매",
+    cmp_release, r"price|discontinu|end of|eol|os |android|update|終了|종료",
 )
 _DEVICE = (
     _DEVICE_RELEASE,
-    _spec("weight_g", r"weight|\bmass\b", cmp_gram),
-    _spec("battery_mah", r"battery", cmp_mah),
-    _spec("display.resolution", r"resolution|pixels|display|screen", cmp_resolution),
-    _spec("display.size_inch", r"display|screen|\bsize\b", cmp_inch, r"resolution"),
+    _spec("weight_g", r"weight|\bmass\b|重量|質量|무게|질량", cmp_gram),
+    _spec("battery_mah", r"battery|バッテリー|電池|배터리", cmp_mah),
+    _spec("display.resolution",
+          r"resolution|pixels|display|screen|解像度|ディスプレイ|画面|해상도|디스플레이|화면",
+          cmp_resolution),
+    _spec("display.size_inch",
+          r"display|screen|\bsize\b|ディスプレイ|画面|サイズ|디스플레이|화면|크기",
+          cmp_inch, r"resolution|解像度|해상도"),
     _spec("storage_gb", r"storage|\bhdd\b|\bssd\b|hard d", cmp_storage_gb),
     _spec("ram_gb", r"\bram\b|memory", cmp_memory_gb, r"storage|flash|\brom\b|card|expan"),
     _spec("os", r"\bos\b|operating system|platform", cmp_text, weak=True),
@@ -579,6 +614,10 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
         if isinstance(name, str):
             wanted |= name_keys(name, category, makers)
             subject |= subject_keys(name, category, makers)
+    models = {
+        normalize_name(m) for m in rec.get("model_numbers") or []
+        if isinstance(m, str) and len(normalize_name(m)) >= 4
+    }
     out: list[RowMatch] = []
     family = title_family(page.ref.title, makers)
     for t_idx, table in enumerate(page.tables):
@@ -588,6 +627,10 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
             if table.infobox:
                 # The subject of an article is also named by the article's title.
                 names.append(_PAREN_RE.sub(" ", page.ref.title.replace("_", " ")))
+                # ... and by a model number in the infobox title ('W 리액션 SK-S100'),
+                # where the article goes by a marketing name the record does not carry.
+                if models & {normalize_name(w) for w in re.split(r"[\s／/]+", row[0])}:
+                    names.append(str(rec.get("name")))
             if category in CODE_LISTS:
                 names += [c for i in name_cols if i < len(row) for c in part_codes(row[i])]
             ours = subject if table.infobox else wanted
@@ -653,7 +696,9 @@ def fetch_page(ref: PageRef, *, timeout: float = 30.0) -> Page | None:
         params["oldid"] = str(ref.oldid)
     else:
         params.update(page=ref.title, redirects="1")
-    request = Request(f"{API}?{urlencode(params)}", headers={"User-Agent": USER_AGENT})
+    request = Request(
+        f"{API.format(lang=ref.lang)}?{urlencode(params)}", headers={"User-Agent": USER_AGENT}
+    )
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = json.load(response)
