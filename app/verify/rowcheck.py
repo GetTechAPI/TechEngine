@@ -59,6 +59,7 @@ _NUMBER_RE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)*)")
 _YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d|s)")
 # 'LGA 1150 / Socket H3' names one row twice; '946B/947' is one spelling.
 _ALT_NAME_RE = re.compile(r"\s+/\s*|\s*/\s+")
+_CODE_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9+-]{3,}$")
 
 
 def normalize_name(text: str) -> str:
@@ -162,16 +163,42 @@ def tables_from_html(html: str) -> list[Table]:
         labels, body = parse_table_header_block(table)
         if not labels or not body:
             continue
-        out.append(Table(
+        out.append(_upright(Table(
             headings,
             tuple(_clean(label) for label in labels),
             tuple(tuple(_clean(cell) for cell in row) for row in body),
-        ))
+        )))
     for box in soup.select("table.infobox"):
         boxed = infobox_table(box) if isinstance(box, Tag) else None
         if boxed is not None:
             out.append(boxed)
     return out
+
+
+_MODEL_HEAD_RE = re.compile(
+    r"^(機種名?|型名|型番|モデル名?|모델명?|기종|model( name)?)$", re.IGNORECASE
+)
+_SAME_AS_LEFT = frozenset({"同左", "〃", "상동"})
+
+
+def _upright(table: Table) -> Table:
+    """A table with one model per column ('機種名 | SL-C750 | SL-C760') turned so
+    that each model is a row. '同左' repeats the cell to its left."""
+    labels = table.labels
+    if (len(labels) < 2 or not _MODEL_HEAD_RE.match(labels[0])
+            or not all(_CODE_RE.match(label) for label in labels[1:])):
+        return table
+    rows = []
+    for col in range(1, len(labels)):
+        cells = [labels[col]]
+        for row in table.rows:
+            at = col
+            while at > 1 and at < len(row) and row[at] in _SAME_AS_LEFT:
+                at -= 1
+            cells.append(row[at] if at < len(row) else "")
+        rows.append(tuple(cells))
+    return Table(table.headings, (labels[0], *(row[0] if row else "" for row in table.rows)),
+                 tuple(rows))
 
 
 def infobox_table(box: Tag) -> Table | None:
@@ -207,9 +234,9 @@ def _numbers(text: str) -> list[float]:
     return out
 
 
-def _close(a: float, b: float) -> bool:
+def _close(a: float, b: float, *, rounded: bool = True) -> bool:
     """``a`` (cited) is ``b`` (record), allowing a record rounded to a whole number."""
-    if float(b).is_integer() and not float(a).is_integer() and abs(a - b) <= 0.5:
+    if rounded and float(b).is_integer() and not float(a).is_integer() and abs(a - b) <= 0.5:
         return True
     return abs(a - b) <= max(0.005, 0.01 * abs(b))
 
@@ -275,9 +302,13 @@ def cmp_int(value: Any, cell: str, _label: str) -> str:
     return AGREE if any(n == float(value) for n in nums) else CONFLICT
 
 
-def _cmp_unit(units: dict[str, float], label_units: dict[str, float]) -> Compare:
+def _cmp_unit(
+    units: dict[str, float], label_units: dict[str, float], *, rounded: bool = True
+) -> Compare:
     """Numbers followed by a unit (or under a label naming one), scaled to the
-    record's unit. A bare number with no unit anywhere is not comparable."""
+    record's unit. A bare number with no unit anywhere is not comparable.
+    ``rounded=False`` for a field whose whole numbers are exact: a 4.0-inch
+    screen is not a 3.7-inch one."""
     # '4/6/8 GB' and '4 or 6 GB' give every value in that unit.
     unit_re = re.compile(
         r"((?:\d+(?:[.,]\d+)*\s*(?:/|\bor\b)\s*)*\d+(?:[.,]\d+)*)\s*("
@@ -301,7 +332,7 @@ def _cmp_unit(units: dict[str, float], label_units: dict[str, float]) -> Compare
             found = [n * scale for n in _numbers(cell)]
         if not found:
             return NA
-        if any(_close(n, float(value)) for n in found):
+        if any(_close(n, float(value), rounded=rounded) for n in found):
             return AGREE
         return AGREE if scale and _in_range(cell, float(value), scale) else CONFLICT
 
@@ -326,7 +357,7 @@ cmp_mhz = _cmp_unit({"mhz": 1.0, "ghz": 1000.0}, {"mhz": 1.0, "ghz": 1000.0})
 cmp_gram = _cmp_unit({"g": 1.0, "kg": 1000.0}, {"(g)": 1.0, "(kg)": 1000.0, "grams": 1.0})
 cmp_inch = _cmp_unit(
     {"inches": 1.0, "inch": 1.0, "in": 1.0, "インチ": 1.0, "인치": 1.0},
-    {"(in)": 1.0, "inch": 1.0, "(″)": 1.0},
+    {"(in)": 1.0, "inch": 1.0, "(″)": 1.0}, rounded=False,
 )
 cmp_mah = _cmp_unit({"mah": 1.0}, {"mah": 1.0})
 cmp_storage_gb = _cmp_unit({"gb": 1.0, "tb": 1024.0, "mb": 1 / 1024}, {"(gb)": 1.0})
@@ -341,6 +372,31 @@ def cmp_resolution(value: Any, cell: str, _label: str) -> str:
     if not ours or not theirs:
         return NA
     return AGREE if frozenset(ours.groups()) in theirs else CONFLICT
+
+
+_SIZE_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:mm)?\s*[x×]\s*(\d+(?:\.\d+)?)\s*(?:mm)?\s*[x×]\s*(\d+(?:\.\d+)?)\s*mm",
+    re.IGNORECASE,
+)
+
+
+def cmp_dimensions(value: Any, cell: str, _label: str) -> str:
+    """Height, width and depth in millimetres against '112 × 50 × 13.9 mm', in any order."""
+    if not isinstance(value, dict):
+        return NA
+    ours = [value.get(k) for k in ("height_mm", "width_mm", "depth_mm")]
+    if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in ours):
+        return NA
+    theirs = [sorted(float(n) for n in found) for found in _SIZE_RE.findall(cell)]
+    if not theirs:
+        return NA
+    mine = sorted(float(v) for v in ours if v is not None)
+    # A cited whole number may be a rounded one: 89.92 mm is '90 mm'.
+    same = any(
+        all(abs(a - b) <= (0.5 if b.is_integer() else 0.05) for a, b in zip(mine, t, strict=True))
+        for t in theirs
+    )
+    return AGREE if same else CONFLICT
 
 
 def cmp_price(value: Any, cell: str, _label: str) -> str:
@@ -411,6 +467,8 @@ _DEVICE = (
     _spec("display.size_inch",
           r"display|screen|\bsize\b|ディスプレイ|画面|サイズ|디스플레이|화면|크기",
           cmp_inch, r"resolution|解像度|해상도"),
+    _spec("dimensions", r"dimension|\bsize\b|寸法|サイズ|크기", cmp_dimensions,
+          r"display|screen|ディスプレイ|画面|디스플레이|화면"),
     _spec("storage_gb", r"storage|\bhdd\b|\bssd\b|hard d", cmp_storage_gb),
     _spec("ram_gb", r"\bram\b|memory", cmp_memory_gb, r"storage|flash|\brom\b|card|expan"),
     _spec("os", r"\bos\b|operating system|platform", cmp_text, weak=True),
@@ -484,6 +542,9 @@ _CODE_NAME_RE = re.compile(r"code ?name", re.IGNORECASE)
 _SHARED_CODE_NAMES = frozenset({"cpu", "gpu", "soc"})
 _DEVICES = frozenset({"laptop", "pda", "watch", "tablet", "smartphone"})
 
+# A Japanese handset article is titled with its carrier: 'SoftBank 007SH'.
+CARRIERS = frozenset({"vodafone", "softbank", "docomo", "willcom", "emobile"})
+
 # A leading word both sides may or may not write: 'Socket AM4' vs 'AM4'.
 CLASS_WORDS: dict[str, tuple[str, ...]] = {"socket": ("socket",), "chipset": ("chipset",)}
 
@@ -530,14 +591,14 @@ def _keys(variants: set[str], category: str, makers: Iterable[str]) -> set[str]:
         classes = set(CLASS_WORDS.get(category, ()))
         # 'texas-instruments' leads a name as two words.
         lead = {w for m in makers for w in m.lower().split("-")} | classes
+        if category in _DEVICES:
+            lead |= CARRIERS
         keys.update((normalize_name(variant), _word_key(variant)))
         while words and (words[0].lower() in lead or words[-1].lower() in classes):
             words = words[1:] if words[0].lower() in lead else words[:-1]
             keys.update((normalize_name(" ".join(words)), _word_key(" ".join(words))))
     return {k for k in keys if k}
 
-
-_CODE_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9+-]{3,}$")
 
 # Categories whose name cell may list several part codes: 'RK3368 PX5'.
 CODE_LISTS = frozenset({"soc"})
@@ -601,8 +662,10 @@ def _columns(table: Table, category: str) -> tuple[list[int], dict[int, list[Fie
             continue
         for spec in FIELDS.get(category, ()):
             if spec.label.search(label) and not (spec.reject and spec.reject.search(label)):
-                fields[i] = [spec]
-                break
+                fields.setdefault(i, []).append(spec)
+                # A device table states size and resolution in one 'Display' cell.
+                if category not in _DEVICES:
+                    break
     return names or [0], fields
 
 
@@ -614,6 +677,11 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
         if isinstance(name, str):
             wanted |= name_keys(name, category, makers)
             subject |= subject_keys(name, category, makers)
+    if category in _DEVICES:
+        # A family article lists its models by code alone: 'MPC-206' for the
+        # 'Casio Cassiopeia FIVA MPC-206' that cites it.
+        tail = str(rec.get("name") or "").split()[-1:]
+        wanted |= {normalize_name(w) for w in tail if len(w) >= 6 and _CODE_RE.match(w)}
     models = {
         normalize_name(m) for m in rec.get("model_numbers") or []
         if isinstance(m, str) and len(normalize_name(m)) >= 4

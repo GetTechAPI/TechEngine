@@ -238,9 +238,11 @@ def test_device_rows():
            "display": {"size_inch": 6.2, "resolution": "2246x1080"}}
     got = decide(rec, "smartphone", pg)
     assert got.decision == CONFIRM
+    # One 'Display' cell states both the size and the resolution.
     assert set(got.agreements) == {"release_date", "os", "ram_gb", "battery_mah", "weight_g",
-                                   "display.resolution"}
+                                   "display.resolution", "display.size_inch"}
     assert decide({**rec, "ram_gb": 12}, "smartphone", pg).decision == CONTRADICT
+    assert rowcheck.cmp_inch(4.0, "3.7 in", "Display") == rowcheck.CONFLICT
 
 
 def test_a_weak_field_does_not_count():
@@ -347,6 +349,55 @@ def test_subject_named_by_model_number_in_the_infobox_title():
     assert decide(rec, "smartphone", pg).decision == CONFIRM
     assert decide({**rec, "model_numbers": ["SK-S150"]}, "smartphone", pg).decision == NOTFOUND
     assert rowcheck.page_ref("https://de.wikipedia.org/wiki/CPU") is None
+
+
+ZAURUS = """
+<h2>SLシリーズ</h2>
+<table class="wikitable">
+<tr><th>機種名</th><th>SL-C750</th><th>SL-C760</th><th>SL-C860</th></tr>
+<tr><td>OS</td><td>OpenPDA</td><td>同左</td><td>同左</td></tr>
+<tr><td>画面</td><td>640×480pixel 3.7インチ液晶</td><td>同左</td><td>同左</td></tr>
+</table>
+<table class="wikitable">
+<tr><th>型名</th><th>解像度</th><th>RAM</th><th>初発売</th></tr>
+<tr><td>MPC-206</td><td>800x600</td><td>128MB</td><td>2001年3月</td></tr>
+</table>
+"""
+
+
+def test_models_in_columns_and_rows_named_by_model_code():
+    page = rowcheck.Page(PageRef("ザウルス", lang="ja"), 7,
+                         tuple(rowcheck.tables_from_html(ZAURUS)))
+    rec = {"name": "Sharp Zaurus SL-C860", "brand": "sharp",
+           "display": {"size_inch": 3.7, "resolution": "640x480"}}
+    got = rowcheck.check_record(rec, "pda", page)
+    assert got.decision == CONFIRM
+    assert set(got.agreements) == {"display.resolution", "display.size_inch"}
+    assert rowcheck.check_record(
+        {**rec, "display": {"size_inch": 4.0, "resolution": "640x480"}}, "pda", page
+    ).decision == CONTRADICT
+    fiva = {"name": "Casio Cassiopeia FIVA MPC-206", "brand": "casio",
+            "release_date": "2001-03-01", "display": {"resolution": "800x600"}}
+    assert rowcheck.check_record(fiva, "laptop", page).decision == CONFIRM
+    # A short or purely numeric last word is not a model code.
+    assert rowcheck.check_record({**fiva, "name": "Casio FIVA 206"}, "laptop", page
+                                 ).decision == NOTFOUND
+
+
+def test_body_dimensions_in_any_order():
+    cmp = rowcheck.cmp_dimensions
+    ours = {"height_mm": 111.0, "width_mm": 50.0, "depth_mm": 25.0}
+    assert cmp(ours, "約50 × 111 × 25 mm", "サイズ") == rowcheck.AGREE
+    assert cmp(ours, "111 × 50 × 23 mm", "サイズ") == rowcheck.CONFLICT
+    assert cmp({**ours, "height_mm": 110.9}, "111 × 50 × 25 mm", "サイズ") == rowcheck.AGREE
+    assert cmp({**ours, "depth_mm": 25.4}, "111 × 50 × 25.9 mm", "サイズ") == rowcheck.CONFLICT
+    assert cmp(ours, "約3.4インチ", "サイズ") == rowcheck.NA
+    assert cmp({"height_mm": 111.0}, "111 × 50 × 25 mm", "サイズ") == rowcheck.NA
+
+
+def test_carrier_in_the_article_title():
+    assert rowcheck.subject_keys("007SH", "smartphone", ["sharp"]) & rowcheck.name_keys(
+        "SoftBank 007SH", "smartphone", ["sharp"])
 
 
 def test_free_text_mismatch_is_not_a_conflict():
