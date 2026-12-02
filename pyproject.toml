@@ -5,7 +5,7 @@ description = "Validation + ingestion engine for the TechAPI dataset"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
-authors = [{ name = "GTA Foundation", email = "team@techapi.dev" }]
+authors = [{ name = "GTA Foundation" }]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
@@ -30,7 +30,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://techapi.dev"
+Homepage = "https://gettechapi.github.io/TechAPI/"
 Repository = "https://github.com/GetTechAPI/TechEngine"
 Data = "https://github.com/GetTechAPI/TechAPI"
 

@@ -54,7 +54,7 @@ app = FastAPI(
     lifespan=lifespan,
     # The API serves the dataset, so it carries the data license; the engine code is MIT.
     license_info={"name": "CC BY-SA 4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/"},
-    contact={"name": "TechAPI", "url": "https://techapi.dev"},
+    contact={"name": "TechAPI", "url": "https://gettechapi.github.io/TechAPI/"},
 )
 
 app.add_middleware(
