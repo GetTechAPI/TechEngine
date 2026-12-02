@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-DOCS_BASE = "https://techapi.dev/docs/errors"
+DOCS_BASE = "https://gettechapi.github.io/TechAPI/docs"
 
 # HTTP status → (default error code, docs anchor)
 _STATUS_CODE_MAP: dict[int, str] = {
