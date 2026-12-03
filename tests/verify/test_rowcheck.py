@@ -415,6 +415,50 @@ def test_screen_size_columns_and_thousands_comma():
     assert res("1136x640", "1,136×750 pixels", "Display") == rowcheck.CONFLICT
 
 
+S22 = """
+<table class="infobox">
+<caption>Samsung Galaxy S22 Ultra</caption>
+<tr><th>First released</th><td>February 25, 2022</td></tr>
+<tr><th>Mass</th><td>228 g (8.0 oz)</td></tr>
+<tr><th>Battery</th><td>5000 mAh</td></tr>
+<tr><th>Display</th><td>6.8 in (173 mm), 3088 × 1440</td></tr>
+</table>
+"""
+S22_FAMILY = S22.replace("228 g (8.0 oz)", "S22: 167 g, S22+: 195 g, Ultra: 228 g").replace(
+    "5000 mAh", "3700 mAh, 4500 mAh or 5000 mAh")
+
+
+def test_variant_names_and_several_values_in_an_infobox():
+    variant = rowcheck.variant_of
+    long_name = "Galaxy S22 Ultra 5G Premium Edition Global Dual SIM TD-LTE 256GB SM-S908B/DS"
+    assert variant(long_name, "Samsung Galaxy S22 Ultra", ["samsung"])
+    assert variant("Y6 2018 LTE EMEA ATU-L11", "Huawei Y6 (2018)", ["huawei"])
+    assert not variant("Apple iPhone 13 Pro Max A2643", "IPhone 13 Pro", ["apple"])
+    assert not variant("Galaxy S22 Ultra", "Samsung Galaxy S22", ["samsung"])
+    assert not variant("iPad Pro 11 M4", "iPad Pro 11", ["apple"])
+    assert not variant("Redmi Note 8 2021", "Redmi Note 8", ["xiaomi"])
+
+    ref = PageRef("Samsung_Galaxy_S22_Ultra")
+    rec = {"name": long_name, "brand": "samsung", "weight_g": 228.0, "battery_mah": 5000,
+           "display": {"size_inch": 6.8}}
+    pg = rowcheck.Page(ref, 3, tuple(rowcheck.tables_from_html(S22)))
+    assert rowcheck.check_record(rec, "smartphone", pg).decision == CONFIRM
+    assert rowcheck.check_record({**rec, "weight_g": 195.0}, "smartphone", pg
+                                 ).decision == CONTRADICT
+    # Three weights and three batteries: agreeing with one of them proves nothing.
+    family = rowcheck.Page(ref, 3, tuple(rowcheck.tables_from_html(S22_FAMILY)))
+    got = rowcheck.check_record(rec, "smartphone", family)
+    assert got.decision == INSUFFICIENT and got.agreements == ("display.size_inch",)
+    assert rowcheck.several_stated("release_date", "February 25, 2022 ; 4 years ago ( 2022-02-25 )"
+                                   ) is False
+    assert rowcheck.several_stated("release_date", "9 February 2022 (announced) 25 March 2022")
+    assert rowcheck.several_stated("weight_g", "228 g (8.0 oz)") is False
+    assert rowcheck.several_stated("display.size_inch", "6.1 in or 6.7 in")
+    assert rowcheck.several_stated("ram_gb", "8 or 12 GB RAM")
+    assert rowcheck.several_stated("ram_gb", "6 GB, 8 GB")
+    assert rowcheck.several_stated("ram_gb", "8 GB RAM") is False
+
+
 def test_free_text_mismatch_is_not_a_conflict():
     html = """<table class="wikitable">
     <tr><th>Model number</th><th>Fab</th><th>GPU</th><th>Released</th></tr>

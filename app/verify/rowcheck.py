@@ -564,6 +564,78 @@ SECTION_FIELD: dict[str, str] = {"chipset": "series"}
 _CONFIG_RE = re.compile(r"^\s*[\d./+ ]*(GB|TB|MB|RAM|ROM)\b[\w ./+]*$", re.IGNORECASE)
 
 
+# Words a variant name adds to its model: market, radio, SIM and edition.
+_VARIANT_WORDS = frozenset("""
+    td-lte lte lte-a 5g 4g 3g cdma hspa wi-fi wifi dual sim ds ss global edition standard
+    premium version ram uw emea latam apac mea cn in jp us usa na ca ru id mx kz th pk my bd
+    vn ph sg sa hk np tr au eu tw ae eg br cz it pl kh china india /
+""".split())
+_VARIANT_SIZE_RE = re.compile(r"^\d+(gb|tb|mb)$")
+_VARIANT_CODE_RE = re.compile(r"^(?=.*[a-z])(?=.*\d)[a-z0-9+/-]{4,}$")
+
+
+def variant_of(name: str, subject: str, makers: Iterable[str] = ()) -> bool:
+    """Whether ``name`` is the model ``subject`` with nothing added but a market,
+    radio, memory size or model code: 'Galaxy S22 Ultra 5G Global Dual SIM TD-LTE
+    256GB SM-S908B/DS' is the Galaxy S22 Ultra; 'iPhone 13 Pro Max' is not the
+    iPhone 13 Pro."""
+    lead = {w for m in makers for w in m.lower().split("-")}
+
+    def words(text: str) -> list[str]:
+        out = re.sub(r"[()]", " ", _clean(text)).lower().split()
+        while out and out[0] in lead:
+            out = out[1:]
+        return out
+
+    ours, theirs = words(name), words(subject)
+    if not theirs or len(ours) <= len(theirs) or ours[:len(theirs)] != theirs:
+        return False
+    return all(
+        w in _VARIANT_WORDS or _VARIANT_SIZE_RE.match(w) or _VARIANT_CODE_RE.match(w)
+        for w in ours[len(theirs):]
+    )
+
+
+_MONTH_RE = re.compile(
+    r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.IGNORECASE
+)
+_STATED_UNITS = {
+    "weight_g": "kg|g",
+    "battery_mah": "mah",
+    "display.size_inch": 'inches|-inch|inch|in|"|″|”|インチ|인치',
+    "ram_gb": "GB|GiB|MB",
+}
+_STATED_RE = {
+    name: re.compile(
+        r"((?:\d+(?:[.,]\d+)*\s*(?:/|\bor\b)\s*)*\d+(?:[.,]\d+)*)\s*(?:" + units
+        + r")(?![A-Za-z])", re.IGNORECASE,
+    )
+    for name, units in _STATED_UNITS.items()
+}
+
+
+def several_stated(field_name: str, cell: str) -> bool:
+    """Whether an infobox cell states more than one value for a field, as the
+    infobox of an article about several variants does. Agreement with one of
+    them does not say which variant the record is."""
+    if field_name in _STATED_RE:
+        values = {
+            num for nums in _STATED_RE[field_name].findall(cell)
+            for num in re.split(r"\s*(?:/|\bor\b)\s*", nums)
+        }
+        return len(values) > 1
+    if field_name == "display.resolution":
+        return len({frozenset(p) for p in _PIXELS_RE.findall(_THOUSANDS_RE.sub("", cell))}) > 1
+    if field_name == "dimensions":
+        return len({tuple(sorted(t)) for t in _SIZE_RE.findall(cell)}) > 1
+    if field_name == "release_date":
+        months = {m.lower() for m in _MONTH_RE.findall(cell)} | {
+            str(m) for _y, m, _d in _cjk_dates(cell)
+        }
+        return len(set(_YEAR_RE.findall(cell))) > 1 or len(months) > 1
+    return False
+
+
 def subject_keys(text: str, category: str, makers: Iterable[str] = ()) -> set[str]:
     """Spellings under which a record may be the subject of an article.
 
@@ -709,7 +781,12 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
             if category in CODE_LISTS:
                 names += [c for i in name_cols if i < len(row) for c in part_codes(row[i])]
             ours = subject if table.infobox else wanted
-            if not any(ours & name_keys(name, category, makers) for name in names):
+            if not any(ours & name_keys(name, category, makers) for name in names) and not (
+                table.infobox and category in _DEVICES and any(
+                    variant_of(str(rec.get("name") or ""), about, makers)
+                    for about in (page.ref.title.replace("_", " "), row[0])
+                )
+            ):
                 continue
             results: dict[str, tuple[str, str]] = {}
             for i, spec in ((i, spec) for i, specs in field_cols.items() for spec in specs):
@@ -717,6 +794,8 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
                     continue
                 verdict = spec.compare(_field(rec, spec.name), row[i], table.labels[i])
                 if spec.soft and verdict == CONFLICT:
+                    continue
+                if table.infobox and verdict == AGREE and several_stated(spec.name, row[i]):
                     continue
                 # Two columns for one field (base and max frequency): one agreeing
                 # column is enough, a conflict stands only if none agrees.
