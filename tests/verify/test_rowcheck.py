@@ -400,6 +400,21 @@ def test_carrier_in_the_article_title():
         "SoftBank 007SH", "smartphone", ["sharp"])
 
 
+def test_screen_size_columns_and_thousands_comma():
+    inch = rowcheck.cmp_inch
+    assert inch(15.0, "15.0", "TFT display diagonal size (in.)") == rowcheck.AGREE
+    assert inch(14.1, "14.1", 'Screen / "') == rowcheck.AGREE
+    assert inch(14.1, "15.4", 'Screen / "') == rowcheck.CONFLICT
+    assert inch(14.0, '14.0" TFT TruBrite @ 1366 x 768 (HD)', "Display") == rowcheck.AGREE
+    assert inch(15.6, "15.6-inch FHD", "Screen") == rowcheck.AGREE
+    assert inch(15.6, "1366 x 768", "Display") == rowcheck.NA
+    assert rowcheck.cmp_watt(7.8, "7.8", "TDP ( W )") == rowcheck.AGREE
+    assert rowcheck.cmp_watt(7.8, "4.5", "TDP ( W )") == rowcheck.CONFLICT
+    res = rowcheck.cmp_resolution
+    assert res("1136x640", "4 in diagonal, 1,136×640 pixels", "Display") == rowcheck.AGREE
+    assert res("1136x640", "1,136×750 pixels", "Display") == rowcheck.CONFLICT
+
+
 def test_free_text_mismatch_is_not_a_conflict():
     html = """<table class="wikitable">
     <tr><th>Model number</th><th>Fab</th><th>GPU</th><th>Released</th></tr>
