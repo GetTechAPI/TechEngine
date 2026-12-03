@@ -297,6 +297,23 @@ def test_infobox_subject_named_by_the_article_title():
     assert decide(rec, "smartphone", page(html, "Galaxy_Nexus_(phone)")).decision == CONFIRM
 
 
+def test_the_infobox_that_names_the_record_is_the_one_read():
+    # One article, an infobox per model: the title fits both, the second is ours.
+    other = INFOBOX.replace("Galaxy Nexus</th>", "Galaxy Nexus Lite</th>")
+    pg = page(other + INFOBOX.replace("135", "150"), "Galaxy_Nexus")
+    rec = {"name": "Galaxy Nexus", "brand": "samsung", "weight_g": 135, "battery_mah": 1750}
+    got = decide(rec, "smartphone", pg)
+    assert got.decision == CONTRADICT and got.rows_matched == 1
+    # With no infobox naming the record, each one the title fits is read as before.
+    lite = other + INFOBOX.replace("Galaxy Nexus</th>", "Galaxy Nexus Pro</th>")
+    assert decide(rec, "smartphone", page(lite, "Galaxy_Nexus")).decision == CONFIRM
+    # A table row with the same name does not stand in for the infobox.
+    listed = '<table class="wikitable"><tr><th>Model</th><th>Colour</th></tr>' \
+        '<tr><td>Galaxy Nexus</td><td>Black</td></tr></table>'
+    alone = INFOBOX.replace("Galaxy Nexus</th>", "Google phone</th>")
+    assert decide(rec, "smartphone", page(listed + alone, "Galaxy_Nexus")).decision == CONFIRM
+
+
 def test_one_model_of_many_is_not_the_subject_of_the_family_article():
     pg = page(INFOBOX, "Galaxy_Nexus")
     base = {"brand": "samsung", "weight_g": 135, "battery_mah": 1750}
@@ -459,6 +476,32 @@ def test_variant_names_and_several_values_in_an_infobox():
     assert rowcheck.several_stated("ram_gb", "8 or 12 GB RAM")
     assert rowcheck.several_stated("ram_gb", "6 GB, 8 GB")
     assert rowcheck.several_stated("ram_gb", "8 GB RAM") is False
+
+
+def test_storage_options_agree_only_as_the_same_set():
+    cmp = rowcheck.cmp_storage_options
+    assert cmp([64, 128, 256], "64, 128, or 256 GB NVMe", "Storage") == rowcheck.AGREE
+    assert cmp([128.0, 64.0], "64 GB / 128 GB UFS 2.1", "Storage") == rowcheck.AGREE
+    assert cmp([0.5, 1024], "512 MB or 1 TB", "Storage") == rowcheck.AGREE
+    assert cmp([16], "16 GB, expandable up to 256 GB", "Storage") == rowcheck.AGREE
+    # Some of the cited sizes, or more than them: nothing is said either way.
+    assert cmp([64], "64, 128 or 256 GB", "Storage") == rowcheck.NA
+    assert cmp([64, 128, 256], "64 or 128 GB", "Storage") == rowcheck.NA
+    assert cmp([32], "64 GB", "Storage") == rowcheck.NA
+    assert cmp([16], "microSD, up to 32 GB", "Storage") == rowcheck.NA
+    assert cmp(None, "64 GB", "Storage") == rowcheck.NA
+    assert cmp([], "64 GB", "Storage") == rowcheck.NA
+    # Sizes stated model by model are not one model's list.
+    assert cmp([8, 16], "8 GB for 3C,16GB for 3C play", "Storage") == rowcheck.NA
+    assert cmp(
+        [128, 256, 512],
+        "Pixel 7: 128 or 256 GB UFS 3.1 Pixel 7 Pro: 128, 256, or 512 GB UFS 3.1", "Storage",
+    ) == rowcheck.NA
+    # The card slot is not the built-in storage.
+    spec = next(s for s in rowcheck.FIELDS["smartphone"] if s.name == "storage_options_gb")
+    assert spec.label.search("Storage") and spec.label.search("Internal memory")
+    assert spec.reject is not None and spec.reject.search("Removable storage")
+    assert spec.reject.search("Memory card")
 
 
 def test_a_year_placeholder_does_not_agree_with_a_fuller_date():
