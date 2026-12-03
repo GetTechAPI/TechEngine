@@ -22,11 +22,13 @@ Network access goes through an injected fetcher; the comparison is pure.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -885,22 +887,74 @@ def fetch_page(ref: PageRef, *, timeout: float = 30.0) -> Page | None:
 
 
 class PageStore:
-    """Fetches each cited article once per run, politely spaced."""
+    """Fetches each cited article once per run, politely spaced.
+
+    With ``cache_dir`` the parsed tables of an article are also kept on disk,
+    so a later run reads them again without a request while the copy is
+    younger than ``max_age`` seconds. A pinned revision never goes stale."""
 
     def __init__(
         self, fetch: Callable[[PageRef], Page | None] = fetch_page, *,
         min_interval: float = 1.5, sleep: Callable[[float], None] = time.sleep,
+        cache_dir: Path | None = None, max_age: float = 7 * 86400.0,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         self._fetch, self._interval, self._sleep = fetch, min_interval, sleep
+        self._dir, self._max_age, self._clock = cache_dir, max_age, clock
         self._pages: dict[str, Page | None] = {}
         self.requests = 0
+        self.from_disk = 0
+
+    def _file(self, ref: PageRef) -> Path | None:
+        if self._dir is None:
+            return None
+        return self._dir / (hashlib.sha256(ref.key.encode()).hexdigest()[:24] + ".json")
+
+    def _read(self, ref: PageRef) -> Page | None:
+        path = self._file(ref)
+        try:
+            if path is None or not path.is_file():
+                return None
+            if not ref.oldid and self._clock() - path.stat().st_mtime > self._max_age:
+                return None
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if saved["key"] != ref.key:
+                return None
+            tables = tuple(
+                Table(
+                    tuple(t["headings"]), tuple(t["labels"]),
+                    tuple(tuple(row) for row in t["rows"]), bool(t["infobox"]),
+                )
+                for t in saved["tables"]
+            )
+            return Page(ref, int(saved["revid"]), tables)
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _write(self, ref: PageRef, page: Page) -> None:
+        path = self._file(ref)
+        if path is None:
+            return
+        body = {"key": ref.key, "revid": page.revid, "tables": [asdict(t) for t in page.tables]}
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass  # the copy is a convenience; the run goes on without it
 
     def get(self, ref: PageRef) -> Page | None:
         if ref.key not in self._pages:
-            if self.requests:
-                self._sleep(self._interval)
-            self.requests += 1
-            self._pages[ref.key] = self._fetch(ref)
+            page = self._read(ref)
+            if page is not None:
+                self.from_disk += 1
+            else:
+                if self.requests:
+                    self._sleep(self._interval)
+                self.requests += 1
+                page = self._fetch(ref)
+                if page is not None:
+                    self._write(ref, page)
+            self._pages[ref.key] = page
         return self._pages[ref.key]
 
 

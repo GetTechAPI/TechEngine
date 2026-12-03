@@ -675,7 +675,11 @@ def cmd_rowcheck(args: argparse.Namespace) -> int:
     categories = tuple(args.category) if args.category else tuple(rowcheck.FIELDS)
     records = load_all(categories)
     cache = promote.load_crossref_cache(rowcheck.CACHE_PATH)
-    store = rowcheck.PageStore(min_interval=args.min_interval)
+    store = rowcheck.PageStore(
+        min_interval=args.min_interval,
+        cache_dir=Path(args.page_cache) if args.page_cache else None,
+        max_age=args.page_cache_days * 86400.0,
+    )
     ts = _now_iso()
     decisions: Counter[tuple[str, str]] = Counter()
     conflicts: list[str] = []
@@ -713,6 +717,7 @@ def cmd_rowcheck(args: argparse.Namespace) -> int:
         sorted(cache.values(), key=lambda e: (e["category"], e["slug"])), rowcheck.CACHE_PATH
     )
     print(f"rowcheck: examined {examined} record(s), fetched {store.requests} article(s), "
+          f"{store.from_disk} read from the page cache, "
           f"{unreadable} without a readable article")
     for (cat, verdict), n in sorted(decisions.items()):
         print(f"  {cat:<8} {verdict:<12} {n:>6}")
@@ -996,6 +1001,10 @@ def build_parser() -> argparse.ArgumentParser:
     rc.add_argument("--verified", action="store_true",
                     help="audit records already verified instead of unverified ones")
     rc.add_argument("--show", type=int, default=20, help="conflicts to print")
+    rc.add_argument("--page-cache", default=None, metavar="DIR",
+                    help="keep fetched articles in DIR and read them from there again")
+    rc.add_argument("--page-cache-days", type=float, default=7.0,
+                    help="days a kept article is read before it is fetched again")
     rc.set_defaults(func=cmd_rowcheck)
 
     it = sub.add_parser("itemcheck", help="Tier 2: compare with the cited Wikidata item")

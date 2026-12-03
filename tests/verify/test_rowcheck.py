@@ -1,5 +1,7 @@
 """Row check: a record against the Wikipedia table row it cites (offline)."""
 
+import os
+
 from app.verify import promote, rowcheck
 from app.verify.rowcheck import CONFIRM, CONTRADICT, INSUFFICIENT, NOPAGE, NOTFOUND, PageRef
 
@@ -510,6 +512,32 @@ def test_each_article_is_fetched_once_and_unreadable_is_no_verdict():
     assert rowcheck.check(gone, "socket", store) == (rowcheck.Decision(NOPAGE), None)
     assert rowcheck.check(socket(source_urls=["https://example.com"]), "socket", store)[0] \
         .decision == NOPAGE
+
+
+def test_articles_kept_on_disk_are_not_fetched_again(tmp_path):
+    calls: list[str] = []
+    now = [1000.0]
+
+    def fetch(ref: PageRef) -> rowcheck.Page | None:
+        calls.append(ref.key)
+        return page(SOCKETS, ref.title, ref.oldid)
+
+    def store() -> rowcheck.PageStore:
+        return rowcheck.PageStore(fetch, sleep=lambda _s: None, cache_dir=tmp_path / "pages",
+                                  max_age=60.0, clock=lambda: now[0])
+
+    rec = socket(source_urls=["https://en.wikipedia.org/wiki/CPU_socket"])
+    first, kept = store(), store()
+    fresh = rowcheck.check(rec, "socket", first)
+    again = rowcheck.check(rec, "socket", kept)
+    assert fresh == again and fresh[0].decision == CONFIRM
+    assert calls == ["CPU_socket"] and (kept.requests, kept.from_disk) == (0, 1)
+
+    for path in (tmp_path / "pages").iterdir():
+        os.utime(path, (now[0] - 120, now[0] - 120))
+    stale = store()
+    rowcheck.check(rec, "socket", stale)
+    assert calls == ["CPU_socket", "CPU_socket"] and stale.requests == 1
 
 
 def test_promotion_follows_the_row_check():
