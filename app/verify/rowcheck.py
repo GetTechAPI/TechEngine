@@ -326,7 +326,9 @@ def _cmp_unit(
         ]
         scale = units[hits[-1][1].lower()] if hits else None
         if not found:
-            scale = next((s for u, s in label_units.items() if u in label.lower()), None)
+            # 'TDP ( W )' names its unit like 'TDP (W)'.
+            named = re.sub(r"\(\s*([^()]*?)\s*\)", r"(\1)", label.lower())
+            scale = next((s for u, s in label_units.items() if u in named), None)
             if scale is None:
                 return NA
             found = [n * scale for n in _numbers(cell)]
@@ -356,19 +358,24 @@ cmp_mhz = _cmp_unit({"mhz": 1.0, "ghz": 1000.0}, {"mhz": 1.0, "ghz": 1000.0})
 
 cmp_gram = _cmp_unit({"g": 1.0, "kg": 1000.0}, {"(g)": 1.0, "(kg)": 1000.0, "grams": 1.0})
 cmp_inch = _cmp_unit(
-    {"inches": 1.0, "inch": 1.0, "in": 1.0, "インチ": 1.0, "인치": 1.0},
-    {"(in)": 1.0, "inch": 1.0, "(″)": 1.0}, rounded=False,
+    {"inches": 1.0, "-inch": 1.0, "inch": 1.0, "in": 1.0, '"': 1.0, "″": 1.0, "”": 1.0,
+     "インチ": 1.0, "인치": 1.0},
+    # 'Screen / "' is the size column of a table with a two-level header.
+    {"(in)": 1.0, "(in.)": 1.0, "inch": 1.0, "(″)": 1.0, '/ "': 1.0, '(")': 1.0, "/ ″": 1.0},
+    rounded=False,
 )
 cmp_mah = _cmp_unit({"mah": 1.0}, {"mah": 1.0})
 cmp_storage_gb = _cmp_unit({"gb": 1.0, "tb": 1024.0, "mb": 1 / 1024}, {"(gb)": 1.0})
 
+_THOUSANDS_RE = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _PIXELS_RE = re.compile(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", re.IGNORECASE)
 
 
 def cmp_resolution(value: Any, cell: str, _label: str) -> str:
     """'1024x600' against '1024 × 600', in either orientation."""
     ours = _PIXELS_RE.search(value) if isinstance(value, str) else None
-    theirs = {frozenset(pair) for pair in _PIXELS_RE.findall(cell)}
+    # '1,136×640' is written with a thousands comma.
+    theirs = {frozenset(pair) for pair in _PIXELS_RE.findall(_THOUSANDS_RE.sub("", cell))}
     if not ours or not theirs:
         return NA
     return AGREE if frozenset(ours.groups()) in theirs else CONFLICT
