@@ -370,6 +370,47 @@ cmp_inch = _cmp_unit(
 cmp_mah = _cmp_unit({"mah": 1.0}, {"mah": 1.0})
 cmp_storage_gb = _cmp_unit({"gb": 1.0, "tb": 1024.0, "mb": 1 / 1024}, {"(gb)": 1.0})
 
+_SIZES_RE = re.compile(
+    r"((?:\d+(?:\.\d+)?\s*(?:GB|TB|MB)?\s*(?:,\s*(?:or|and)\b|/|,|\bor\b|\band\b)\s*)*"
+    r"\d+(?:\.\d+)?)\s*(GB|TB|MB)(?![A-Za-z])", re.IGNORECASE,
+)
+_SIZE_RE_ONE = re.compile(r"(\d+(?:\.\d+)?)\s*(GB|TB|MB)?", re.IGNORECASE)
+# What follows is a card slot or working memory, not the built-in storage.
+_NOT_BUILT_IN_RE = re.compile(
+    r"(expand|up to|micro ?sd|memory card|card slot|\bRAM\b).*", re.IGNORECASE | re.DOTALL
+)
+_GB = {"gb": 1.0, "tb": 1024.0, "mb": 1 / 1024}
+
+
+def cmp_storage_options(value: Any, cell: str, _label: str) -> str:
+    """The storage sizes a model is sold with, against the sizes a cell lists.
+
+    Only the same set, stated as one list, agrees. A record that lists some of
+    the cited sizes, or more than them, is neither confirmed nor contradicted:
+    one of them may be a variant, or the article may be behind."""
+    if not isinstance(value, list) or not value or not all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) for v in value
+    ):
+        return NA
+    lists = _SIZES_RE.findall(_NOT_BUILT_IN_RE.sub("", cell))
+    if len(lists) != 1:
+        # 'Pixel 7: 128 or 256 GB Pixel 7 Pro: 128, 256 or 512 GB' lists the sizes
+        # of two models; read together they are the sizes of neither.
+        return NA
+    cited: list[float] = []
+    for sizes, unit in lists:
+        for number, own in _SIZE_RE_ONE.findall(sizes):
+            size = float(number) * _GB[(own or unit).lower()]
+            if not any(_close(size, seen, rounded=False) for seen in cited):
+                cited.append(size)
+    ours = sorted({float(v) for v in value})
+    if len(cited) != len(ours):
+        return NA
+    return AGREE if all(
+        _close(theirs, mine, rounded=False)
+        for theirs, mine in zip(sorted(cited), ours, strict=True)
+    ) else NA
+
 _THOUSANDS_RE = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _PIXELS_RE = re.compile(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", re.IGNORECASE)
 
@@ -480,6 +521,8 @@ _DEVICE = (
     _spec("dimensions", r"dimension|\bsize\b|寸法|サイズ|크기", cmp_dimensions,
           r"display|screen|ディスプレイ|画面|디스플레이|화면"),
     _spec("storage_gb", r"storage|\bhdd\b|\bssd\b|hard d", cmp_storage_gb),
+    _spec("storage_options_gb", r"storage|internal memory|\bflash\b|\brom\b",
+          cmp_storage_options, r"remov|expan|extern|card"),
     _spec("ram_gb", r"\bram\b|memory", cmp_memory_gb, r"storage|flash|\brom\b|card|expan"),
     _spec("os", r"\bos\b|operating system|platform", cmp_text, weak=True),
     _spec("cpu_name", r"\bcpu\b|processor", cmp_text, soft=True),
@@ -728,6 +771,8 @@ class RowMatch:
     headings: tuple[str, ...]
     agreements: tuple[str, ...]
     conflicts: tuple[tuple[str, str, str], ...]  # (field, record value, cell)
+    # False for an infobox the record fits only through the article's title.
+    named: bool = True
 
 
 @dataclass(frozen=True)
@@ -792,7 +837,13 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
         name_cols, field_cols = _columns(table, category)
         for row in table.rows:
             names = row_names([row[i] for i in name_cols if i < len(row)], family)
+            named = True
             if table.infobox:
+                named = bool(
+                    any(subject & name_keys(name, category, makers) for name in names)
+                    or models & {normalize_name(w) for w in re.split(r"[\s／/]+", row[0])}
+                    or variant_of(str(rec.get("name") or ""), row[0], makers)
+                )
                 # The subject of an article is also named by the article's title.
                 names.append(_PAREN_RE.sub(" ", page.ref.title.replace("_", " ")))
                 # ... and by a model number in the infobox title ('W 리액션 SK-S100'),
@@ -843,6 +894,7 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
                     (f, str(_field(rec, f)), cell)
                     for f, (v, cell) in results.items() if v == CONFLICT
                 )),
+                named,
             ))
     return out
 
@@ -851,6 +903,10 @@ def check_record(rec: dict[str, Any], category: str, page: Page) -> Decision:
     rows = match_rows(rec, category, page)
     if not rows:
         return Decision(NOTFOUND)
+    # An article about several models has an infobox for each, and its title
+    # fits them all. Where one of them names the record, that is the one.
+    if any(r.named and page.tables[r.table].infobox for r in rows):
+        rows = [r for r in rows if r.named]
     clean = [r for r in rows if not r.conflicts]
     weak = weak_fields(category)
 
