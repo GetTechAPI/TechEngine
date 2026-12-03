@@ -478,6 +478,20 @@ def test_a_year_placeholder_does_not_agree_with_a_fuller_date():
     full = rowcheck.check_record({**rec, "release_date": "2022-02-25"}, "smartphone", pg)
     assert full.decision == CONFIRM
 
+    # Announced in one year, released in the next: the record's year is the
+    # announcement's, which is neither a counted agreement nor a conflict.
+    two = S22.replace("<tr><th>First released</th>",
+                      "<tr><th>Announced date</th><td>November 2021</td></tr>"
+                      "<tr><th>First released</th>")
+    pg2 = rowcheck.Page(ref, 3, tuple(rowcheck.tables_from_html(two)))
+    for order in (two, two.replace("November 2021", "X").replace("February 25, 2022",
+                                                                 "November 2021")
+                  .replace("X", "February 25, 2022")):
+        pg2 = rowcheck.Page(ref, 3, tuple(rowcheck.tables_from_html(order)))
+        got = rowcheck.check_record({**rec, "release_date": "2021-01-01", "battery_mah": 5000},
+                                    "smartphone", pg2)
+        assert got.decision == CONFIRM and got.agreements == ("battery_mah", "weight_g")
+
 
 def test_free_text_mismatch_is_not_a_conflict():
     html = """<table class="wikitable">

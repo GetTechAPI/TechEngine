@@ -223,6 +223,7 @@ def infobox_table(box: Tag) -> Table | None:
 # --- field comparison ------------------------------------------------------------
 
 AGREE, CONFLICT, NA = "agree", "conflict", "na"
+_LOOSE = "loose"  # agrees, but not precisely enough to count
 Compare = Callable[[Any, str, str], str]
 
 
@@ -815,15 +816,20 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
                 verdict = spec.compare(_field(rec, spec.name), row[i], table.labels[i])
                 if spec.soft and verdict == CONFLICT:
                     continue
-                if table.infobox and verdict == AGREE and several_stated(spec.name, row[i]):
-                    continue
-                if verdict == AGREE and spec.name == "release_date" and year_only(
-                    _field(rec, spec.name), row[i]
+                # Agreement too loose to count (one of several stated values, or
+                # the year alone) is still not a disagreement.
+                if verdict == AGREE and (
+                    (table.infobox and several_stated(spec.name, row[i]))
+                    or (spec.name == "release_date"
+                        and year_only(_field(rec, spec.name), row[i]))
                 ):
-                    continue
+                    verdict = _LOOSE
                 # Two columns for one field (base and max frequency): one agreeing
-                # column is enough, a conflict stands only if none agrees.
-                if verdict != NA and results.get(spec.name, ("", ""))[0] != AGREE:
+                # column is enough, a conflict stands only if none agrees, even loosely.
+                held = results.get(spec.name, ("", ""))[0]
+                if verdict != NA and held != AGREE and not (
+                    held == _LOOSE and verdict == CONFLICT
+                ):
                     results[spec.name] = (verdict, row[i])
             section = rec.get(SECTION_FIELD.get(category, ""))
             if isinstance(section, str) and normalize_name(section) in {
