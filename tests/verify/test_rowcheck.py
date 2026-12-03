@@ -459,6 +459,24 @@ def test_variant_names_and_several_values_in_an_infobox():
     assert rowcheck.several_stated("ram_gb", "8 GB RAM") is False
 
 
+def test_a_year_placeholder_does_not_agree_with_a_fuller_date():
+    assert rowcheck.year_only("2023-01-01", "March 23, 2023 ( 2023-03-23 )")
+    assert rowcheck.year_only("2013", "2013年6月1日")
+    assert rowcheck.year_only("2023-01-01", "2023") is False
+    assert rowcheck.year_only("2023-01-01", "January 2023") is False
+    assert rowcheck.year_only("2023-03-23", "March 23, 2023") is False
+    assert rowcheck.year_only("2023-03-01", "March 23, 2023") is False
+
+    ref = PageRef("Samsung_Galaxy_S22_Ultra")
+    pg = rowcheck.Page(ref, 3, tuple(rowcheck.tables_from_html(S22)))
+    rec = {"name": "Samsung Galaxy S22 Ultra", "brand": "samsung", "weight_g": 228.0,
+           "release_date": "2022-01-01"}
+    got = rowcheck.check_record(rec, "smartphone", pg)
+    assert got.decision == INSUFFICIENT and got.agreements == ("weight_g",)
+    full = rowcheck.check_record({**rec, "release_date": "2022-02-25"}, "smartphone", pg)
+    assert full.decision == CONFIRM
+
+
 def test_free_text_mismatch_is_not_a_conflict():
     html = """<table class="wikitable">
     <tr><th>Model number</th><th>Fab</th><th>GPU</th><th>Released</th></tr>

@@ -636,6 +636,24 @@ def several_stated(field_name: str, cell: str) -> bool:
     return False
 
 
+_ISO_MONTH_RE = re.compile(r"\b\d{4}-(\d{2})-\d{2}\b")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def year_only(value: Any, cell: str) -> bool:
+    """Whether a record date agrees with a cited date on the year alone.
+
+    A record dated 'YYYY-01-01' stands for a year. When the cell goes on to
+    name a month other than January, the two agree on the year and on nothing
+    else, which is too little to count as an agreeing field."""
+    if not isinstance(value, str) or value[5:10] not in ("", "01", "01-01"):
+        return False
+    months = {_MONTHS.index(m[:3].lower()) + 1 for m in _MONTH_RE.findall(cell)}
+    months |= {m for _y, m, _d in _cjk_dates(cell)}
+    months |= {int(m) for m in _ISO_MONTH_RE.findall(cell)}
+    return bool(months) and 1 not in months
+
+
 def subject_keys(text: str, category: str, makers: Iterable[str] = ()) -> set[str]:
     """Spellings under which a record may be the subject of an article.
 
@@ -796,6 +814,10 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
                 if spec.soft and verdict == CONFLICT:
                     continue
                 if table.infobox and verdict == AGREE and several_stated(spec.name, row[i]):
+                    continue
+                if verdict == AGREE and spec.name == "release_date" and year_only(
+                    _field(rec, spec.name), row[i]
+                ):
                     continue
                 # Two columns for one field (base and max frequency): one agreeing
                 # column is enough, a conflict stands only if none agrees.
