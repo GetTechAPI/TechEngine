@@ -305,18 +305,29 @@ def cmp_int(value: Any, cell: str, _label: str) -> str:
     return AGREE if any(n == float(value) for n in nums) else CONFLICT
 
 
+_LENGTH_RE = re.compile(r"\d\s*mm\b", re.IGNORECASE)
+
+
 def _cmp_unit(
     units: dict[str, float], label_units: dict[str, float], *, rounded: bool = True,
-    decimal_comma: bool = False,
+    decimal_comma: bool = False, multiplied: bool = False,
 ) -> Compare:
     """Numbers followed by a unit (or under a label naming one), scaled to the
     record's unit. A bare number with no unit anywhere is not comparable.
     ``rounded=False`` for a field whose whole numbers are exact: a 4.0-inch
     screen is not a 3.7-inch one. ``decimal_comma=True`` for a field whose values
-    never reach a thousand: '15,6"' is 15.6, as articles on European models write."""
+    never reach a thousand: '15,6"' is 15.6, as articles on European models write.
+    ``multiplied=True`` for a field a cell may state per unit: '4×5 MiB' is 20 MiB
+    as well as 5."""
     # '4/6/8 GB' and '4 or 6 GB' give every value in that unit.
     unit_re = re.compile(
         r"((?:\d+(?:[.,]\d+)*\s*(?:/|\bor\b)\s*)*\d+(?:[.,]\d+)*)\s*("
+        + "|".join(sorted(units, key=len, reverse=True)) + r")(?![A-Za-z])",
+        re.IGNORECASE,
+    )
+
+    times_re = re.compile(
+        r"(?<![\d.,])(\d{1,2})\s*[x×]\s*(\d+(?:[.,]\d+)*)\s*("
         + "|".join(sorted(units, key=len, reverse=True)) + r")(?![A-Za-z])",
         re.IGNORECASE,
     )
@@ -335,7 +346,15 @@ def _cmp_unit(
             for nums, unit in hits for num in re.split(r"\s*(?:/|\bor\b)\s*", nums)
         ]
         scale = units[hits[-1][1].lower()] if hits else None
+        if multiplied:
+            found += [
+                float(times) * number(each) * units[unit.lower()]
+                for times, each, unit in times_re.findall(cell)
+            ]
         if not found:
+            if _LENGTH_RE.search(cell):
+                # '8.9 × 10 596 mm' under a merged header is a die, not this field.
+                return NA
             # 'TDP ( W )' names its unit like 'TDP (W)'.
             named = re.sub(r"\(\s*([^()]*?)\s*\)", r"(\1)", label.lower())
             scale = next((s for u, s in label_units.items() if u in named), None)
@@ -355,7 +374,8 @@ cmp_ghz = _cmp_unit({"ghz": 1.0, "mhz": 0.001}, {"ghz": 1.0, "mhz": 0.001})
 cmp_watt = _cmp_unit({"w": 1.0}, {"(w)": 1.0, "watt": 1.0})
 cmp_nm = _cmp_unit({"nm": 1.0, "μm": 1000.0, "µm": 1000.0}, {"nm": 1.0})
 cmp_cache_mb = _cmp_unit(
-    {"mb": 1.0, "mib": 1.0, "kb": 1 / 1024, "kib": 1 / 1024}, {"(mb)": 1.0, "(mib)": 1.0}
+    {"mb": 1.0, "mib": 1.0, "kb": 1 / 1024, "kib": 1 / 1024}, {"(mb)": 1.0, "(mib)": 1.0},
+    multiplied=True,
 )
 
 
@@ -474,6 +494,30 @@ def cmp_text(value: Any, cell: str, _label: str) -> str:
     return AGREE if want in have or bare in have else CONFLICT
 
 
+_SOCKET_WORD_RE = re.compile(r"\bsocket\b", re.IGNORECASE)
+_REVISION_V_RE = re.compile(r"(?<=\d)[\s-]*v(?=\d)", re.IGNORECASE)
+
+
+def cmp_socket(value: Any, cell: str, _label: str) -> str:
+    """A socket name whatever its spelling: 'Socket C32' is 'C32', and
+    'LGA2011-v3' is 'LGA 2011-3'."""
+    if not isinstance(value, str):
+        return NA
+
+    def plain(text: str) -> str:
+        return _REVISION_V_RE.sub("-", _SOCKET_WORD_RE.sub(" ", text))
+
+    want, have = normalize_name(plain(value)), normalize_name(plain(cell))
+    if not want or not have:
+        return NA
+    # Intel writes a package as 'FCLGA1700'; the tables say 'LGA 1700'.
+    names = {want, want[2:] if want.startswith("fc") and len(want) > 5 else want}
+    # 'AM3' is not 'AM3+', and 'LGA 115' is not 'LGA 1155'.
+    return AGREE if any(
+        re.search(re.escape(name) + r"(?!plus|\d)", have) for name in names
+    ) else CONFLICT
+
+
 @dataclass(frozen=True)
 class FieldSpec:
     name: str  # record field
@@ -548,7 +592,7 @@ FIELDS: dict[str, tuple[FieldSpec, ...]] = {
         _spec("msrp_usd", r"price", cmp_price),
         _RELEASE,
         _spec("tdp_w", r"\btdp\b|thermal design", cmp_watt),
-        _spec("socket", r"socket", cmp_text),
+        _spec("socket", r"socket", cmp_socket),
         _spec("l3_cache_mb", r"\bl3\b", cmp_cache_mb),
         _spec("boost_clock_ghz", r"turbo|boost", cmp_ghz),
         _spec("base_clock_ghz", r"frequency|clock", cmp_ghz,
