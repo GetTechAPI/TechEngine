@@ -306,12 +306,14 @@ def cmp_int(value: Any, cell: str, _label: str) -> str:
 
 
 def _cmp_unit(
-    units: dict[str, float], label_units: dict[str, float], *, rounded: bool = True
+    units: dict[str, float], label_units: dict[str, float], *, rounded: bool = True,
+    decimal_comma: bool = False,
 ) -> Compare:
     """Numbers followed by a unit (or under a label naming one), scaled to the
     record's unit. A bare number with no unit anywhere is not comparable.
     ``rounded=False`` for a field whose whole numbers are exact: a 4.0-inch
-    screen is not a 3.7-inch one."""
+    screen is not a 3.7-inch one. ``decimal_comma=True`` for a field whose values
+    never reach a thousand: '15,6"' is 15.6, as articles on European models write."""
     # '4/6/8 GB' and '4 or 6 GB' give every value in that unit.
     unit_re = re.compile(
         r"((?:\d+(?:[.,]\d+)*\s*(?:/|\bor\b)\s*)*\d+(?:[.,]\d+)*)\s*("
@@ -319,12 +321,17 @@ def _cmp_unit(
         re.IGNORECASE,
     )
 
+    def number(raw: str) -> float:
+        if decimal_comma and re.fullmatch(r"\d{1,2},\d{1,2}", raw):
+            return float(raw.replace(",", "."))
+        return float(raw.replace(",", ""))
+
     def compare(value: Any, cell: str, label: str) -> str:
         if isinstance(value, bool) or not isinstance(value, int | float):
             return NA
         hits = unit_re.findall(cell)
         found = [
-            float(num.replace(",", "")) * units[unit.lower()]
+            number(num) * units[unit.lower()]
             for nums, unit in hits for num in re.split(r"\s*(?:/|\bor\b)\s*", nums)
         ]
         scale = units[hits[-1][1].lower()] if hits else None
@@ -365,7 +372,7 @@ cmp_inch = _cmp_unit(
      "インチ": 1.0, "인치": 1.0},
     # 'Screen / "' is the size column of a table with a two-level header.
     {"(in)": 1.0, "(in.)": 1.0, "inch": 1.0, "(″)": 1.0, '/ "': 1.0, '(")': 1.0, "/ ″": 1.0},
-    rounded=False,
+    rounded=False, decimal_comma=True,
 )
 cmp_mah = _cmp_unit({"mah": 1.0}, {"mah": 1.0})
 cmp_storage_gb = _cmp_unit({"gb": 1.0, "tb": 1024.0, "mb": 1 / 1024}, {"(gb)": 1.0})
