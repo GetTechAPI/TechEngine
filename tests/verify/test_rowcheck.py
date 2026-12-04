@@ -221,6 +221,20 @@ def test_ranges_rounding_and_package_prefix():
     assert rowcheck.cmp_watt(54, "53 W", "TDP") == rowcheck.CONFLICT
     assert rowcheck.cmp_text("FCLGA1700", "LGA 1700", "Socket") == rowcheck.AGREE
     assert rowcheck.cmp_text("FCLGA1700", "LGA 1200", "Socket") == rowcheck.CONFLICT
+    # The word 'Socket' and a 'v' before the revision are spelling.
+    assert rowcheck.cmp_socket("Socket C32", "C32", "Socket") == rowcheck.AGREE
+    assert rowcheck.cmp_socket("AM3+", "Socket AM3+", "Socket") == rowcheck.AGREE
+    assert rowcheck.cmp_socket("AM3", "Socket AM3+", "Socket") == rowcheck.CONFLICT
+    assert rowcheck.cmp_socket("LGA2011-v3", "LGA 2011-3", "Socket") == rowcheck.AGREE
+    assert rowcheck.cmp_socket("LGA2011-v3", "LGA 2011-1", "Socket") == rowcheck.CONFLICT
+    assert rowcheck.cmp_socket("FCLGA1700", "LGA 1700", "Socket") == rowcheck.AGREE
+    # A cache stated per unit is also its total; the multiplier alone is neither.
+    assert rowcheck.cmp_cache_mb(20.0, "4×5 MiB", "L3 cache") == rowcheck.AGREE
+    assert rowcheck.cmp_cache_mb(5.0, "4×5 MiB", "L3 cache") == rowcheck.AGREE
+    assert rowcheck.cmp_cache_mb(2.0, "2 × 8 MB", "L3 cache") == rowcheck.CONFLICT
+    # A die size under a merged header is not a clock.
+    assert rowcheck.cmp_mhz(1000, "8.9 × 10 596 mm", "Core clock (MHz)") == rowcheck.NA
+    assert rowcheck.cmp_mhz(1000, "1050", "Core clock (MHz)") == rowcheck.CONFLICT
 
 
 PHONES = """
