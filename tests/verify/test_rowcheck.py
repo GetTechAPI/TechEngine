@@ -245,6 +245,11 @@ def test_device_rows():
                                    "display.resolution", "display.size_inch"}
     assert decide({**rec, "ram_gb": 12}, "smartphone", pg).decision == CONTRADICT
     assert rowcheck.cmp_inch(4.0, "3.7 in", "Display") == rowcheck.CONFLICT
+    # A decimal comma, as articles on European models write the size.
+    assert rowcheck.cmp_inch(15.6, '15,6" Full HD IPS 300 nits 165 Hz', "Display") == rowcheck.AGREE
+    assert rowcheck.cmp_inch(6.0, '15,6" Full HD IPS', "Display") == rowcheck.CONFLICT
+    # Elsewhere a comma still groups thousands.
+    assert rowcheck.cmp_mah(1750, "1,750 mAh", "Battery") == rowcheck.AGREE
 
 
 def test_a_weak_field_does_not_count():
