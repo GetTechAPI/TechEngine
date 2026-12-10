@@ -45,7 +45,8 @@ Dockerfile, docker-compose.yml   # API + Postgres, dataset mounted (see Docker)
 
 Routes under `/v1`: `health`, `version`, `brands`, `socs`, `smartphones`,
 `tablets`, `watches`, `pdas`, `gpus`, `cpus`, `laptops`, `monitors`,
-`software`, `websites`, `device-catalog`, `sockets`, `chipsets`. Dataset folders are singular
+`software`, `websites`, `device-catalog`, `sockets`, `chipsets`, `standards`.
+Dataset folders are singular
 (`cpu/`), routes are plural (`/v1/cpus`); `app/categories.py` holds the mapping.
 
 **How the engine finds the dataset.** This repo holds no data. Every entry
@@ -147,6 +148,18 @@ socket's `manufacturer` may be `null`) and `chipset/<manufacturer>/<slug>.json`.
 Their `release_date` may be `YYYY`, `YYYY-MM` or `YYYY-MM-DD` and is served as
 written. A chipset lists the sockets it supports by slug in `sockets`. Both
 collections are empty until the dataset has a `socket/` or `chipset/` folder.
+
+Standards (motherboard and PSU form factors, DDR speed grades, 80 Plus levels,
+M.2 keys, PCIe generations) live at `standard/<kind>/<slug>.json`, where the
+folder is the record's `kind` (snake_case) and the slug is unique across kinds.
+Every record has `slug`, `name`, `kind`, `verified` and `source_urls`; the
+values that only one kind has go in `specs` (or next to `name`) and are served
+as one `specs` object, with `null` for a value no source states.
+`/v1/standards` takes `?kind=` and `?sort=name|kind`. The collection is empty
+while the dataset has no `standard/` folder.
+
+A CPU's or GPU's `msrp_usd` may be as low as 1: embedded parts launched well
+under $20.
 
 ### Docker
 

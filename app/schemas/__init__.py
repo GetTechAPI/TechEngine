@@ -10,6 +10,7 @@ from app.schemas.smartphone import ScoreRead, SmartphoneRead
 from app.schemas.soc import SoCManufacturer, SoCRead, SoCSummary
 from app.schemas.socket import SocketRead
 from app.schemas.software import SoftwareRead
+from app.schemas.standard import StandardRead
 
 __all__ = [
     "Page",
@@ -29,4 +30,5 @@ __all__ = [
     "DeviceCatalogRead",
     "SocketRead",
     "ChipsetRead",
+    "StandardRead",
 ]

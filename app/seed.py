@@ -38,6 +38,7 @@ from app.models.smartphone import Smartphone
 from app.models.soc import SoC
 from app.models.socket import Socket
 from app.models.software import Software
+from app.models.standard import Standard
 from app.models.website import Website
 
 DATA_DIR = get_data_root()
@@ -147,6 +148,10 @@ def _row(
     return _stamp(_with_id(model(**fks, **record), taken), path, stamps)
 
 
+# Columns of a standard record; any other key is a kind-specific value.
+_STANDARD_FIELDS = {"slug", "name", "kind", "aliases", "verified", "source_urls", "__path"}
+
+
 def _existing_slugs(session: Session, model: type[SQLModel]) -> set[str]:
     rows = session.exec(select(model)).all()
     return {row.slug for row in rows}  # type: ignore[attr-defined]  # all data models have slug
@@ -173,6 +178,7 @@ def seed(session: Session, data_dir: Path = DATA_DIR) -> dict[str, int]:
         "device-catalog": 0,
         "sockets": 0,
         "chipsets": 0,
+        "standards": 0,
     }
 
     # --- Brands ---
@@ -412,6 +418,19 @@ def seed(session: Session, data_dir: Path = DATA_DIR) -> dict[str, int]:
                 )
         session.add(_row(Chipset, record, taken, stamps, manufacturer_id=manufacturer_id))
         counts["chipsets"] += 1
+    session.commit()
+
+    # --- Standards (standalone; kind-specific values are kept in `specs`) ---
+    standard_slugs = _existing_slugs(session, Standard)
+    for record in _load_dir(data_dir / "standard", coerce_dates=False):
+        if record["slug"] in standard_slugs:
+            continue
+        specs = dict(record.pop("specs", None) or {})
+        # A kind-specific value written next to `name` is served like one under `specs`.
+        for key in [k for k in record if k not in _STANDARD_FIELDS]:
+            specs[key] = record.pop(key)
+        session.add(_row(Standard, record, taken, stamps, specs=specs))
+        counts["standards"] += 1
     session.commit()
 
     return counts

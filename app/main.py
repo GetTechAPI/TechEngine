@@ -28,6 +28,7 @@ from app.routers import (
     sockets,
     socs,
     software,
+    standards,
     websites,
 )
 
@@ -97,6 +98,7 @@ app.include_router(websites.router, prefix=PREFIX)
 app.include_router(device_catalog.router, prefix=PREFIX)
 app.include_router(sockets.router, prefix=PREFIX)
 app.include_router(chipsets.router, prefix=PREFIX)
+app.include_router(standards.router, prefix=PREFIX)
 
 
 @app.get("/", include_in_schema=False)
