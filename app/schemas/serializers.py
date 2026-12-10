@@ -15,6 +15,7 @@ from app.models.smartphone import Smartphone
 from app.models.soc import SoC
 from app.models.socket import Socket
 from app.models.software import Software
+from app.models.standard import Standard
 from app.models.website import Website
 from app.schemas.brand import BrandRead, BrandSummary
 from app.schemas.chipset import ChipsetRead
@@ -29,6 +30,7 @@ from app.schemas.smartphone import ScoreRead, SmartphoneRead
 from app.schemas.soc import SoCManufacturer, SoCRead, SoCScoreRead, SoCSummary
 from app.schemas.socket import SocketRead
 from app.schemas.software import SoftwareRead
+from app.schemas.standard import StandardRead
 from app.schemas.website import WebsiteRead
 from app.services.scoring import CPUScore, GPUScore, Hybrid, PhoneScore, SoCScore
 
@@ -545,4 +547,21 @@ def chipset_read(chipset: Chipset, manufacturer: Brand, sockets: list[Socket]) -
         created_at=chipset.created_at,
         updated_at=chipset.updated_at,
         url=url_for("chipsets", chipset.slug),
+    )
+
+
+def standard_read(standard: Standard) -> StandardRead:
+    assert standard.id is not None
+    return StandardRead(
+        id=standard.id,
+        slug=standard.slug,
+        name=standard.name,
+        kind=standard.kind,
+        aliases=standard.aliases,
+        specs=standard.specs,
+        verified=standard.verified,
+        source_urls=standard.source_urls,
+        created_at=standard.created_at,
+        updated_at=standard.updated_at,
+        url=url_for("standards", standard.slug),
     )

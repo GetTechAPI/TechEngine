@@ -15,6 +15,7 @@ from app.models.smartphone import Smartphone
 from app.models.soc import SoC
 from app.models.socket import Socket
 from app.models.software import Software
+from app.models.standard import Standard
 
 __all__ = [
     "Brand",
@@ -31,4 +32,5 @@ __all__ = [
     "DeviceCatalog",
     "Socket",
     "Chipset",
+    "Standard",
 ]

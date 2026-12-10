@@ -37,10 +37,10 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("mobile", "msrp_usd"): (10, 10000),
     ("gpu", "memory_gb"): (0.001, 512),
     ("gpu", "tdp_w"): (1, 3000),
-    ("gpu", "msrp_usd"): (50, 100000),
+    ("gpu", "msrp_usd"): (1, 100000),
     ("cpu", "cores"): (1, 512),
     ("cpu", "threads"): (1, 1024),
-    ("cpu", "msrp_usd"): (20, 50000),
+    ("cpu", "msrp_usd"): (1, 50000),
 }
 
 _RESOLUTION_RE = re.compile(r"(\d{2,5})\s*[x×]\s*(\d{2,5})")

@@ -748,6 +748,27 @@ class Chipset:
 
 > 필수 필드: 소켓은 `slug`, `name`, `verified`, `source_urls`, 칩셋은 여기에 `manufacturer`를 더한다. `manufacturer`가 있으면 brand에 존재해야 하고, 칩셋의 `sockets` 항목은 모두 socket에 존재해야 한다. CPU의 선택 필드 `socket_slug`도 값이 있으면 socket에 존재해야 한다. `release_date`는 이 두 카테고리에서만 연도·연월까지 허용한다(다른 카테고리는 `YYYY-MM-DD`). `integrity_check.py`는 소켓끼리, 같은 제조사의 칩셋끼리 slug 중복·정규화한 이름 중복·다른 레코드의 이름이나 slug와 같은 alias를 hard anomaly로 잡는다. 데이터 폴더가 아직 없어도 두 컬렉션은 빈 목록으로 동작한다.
 
+### 6.9 Standard
+
+> One entry of a published hardware standard: a motherboard form factor, a DDR speed grade, an 80 Plus level, an M.2 key, a PSU form factor, a PCIe generation. Unscored. Path: `standard/<kind>/<slug>.json` (folder = `kind`). API: `/v1/standards` (list `?kind=`, `?sort=name|kind`, detail `/{slug}`).
+
+```python
+class Standard:
+    id: int
+    slug: str                   # "ddr4-3200", unique across kinds
+    name: str                   # "DDR4-3200"
+    kind: str                   # "memory_speed_grade" (snake_case)
+    aliases: list[str]          # ["PC4-25600"]
+    specs: dict[str, Any]       # kind-specific values; None = no source states it
+
+    verified: bool = False
+    source_urls: list[str]
+    created_at: datetime
+    updated_at: datetime
+```
+
+> Required fields: `slug`, `name`, `kind`, `verified`, `source_urls`. `kind` is not a closed list: a new kind is a new folder. Kind-specific values are written under `specs` or next to `name` (a key may not appear in both) and are always served as one `specs` object. The collection is an empty list while the dataset has no `standard/` folder.
+
 ---
 
 ## 7. API 설계

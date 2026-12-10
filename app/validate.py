@@ -135,6 +135,17 @@ CHIPSET_REQUIRED = {
     "verified",
 }
 CHIPSET_SEGMENTS = {"desktop", "mobile", "server", "workstation", "embedded"}
+STANDARD_REQUIRED = {
+    "slug",
+    "name",
+    "kind",
+    "source_urls",
+    "verified",
+}
+# A standard's kind is also its folder name: "memory_speed_grade", "m2_key".
+KIND_RE = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
+# Fields every standard shares; any other key is a kind-specific value.
+STANDARD_FIELDS = STANDARD_REQUIRED | {"aliases", "specs"}
 FORM_FACTORS = {"phone", "tablet", "watch", "tv", "other"}
 # Categories a catalog entry can be promoted to (``promoted_to`` = "<category>/<slug>").
 PROMOTION_TARGETS = {"smartphone", "tablet", "watch", "pda"}
@@ -228,6 +239,7 @@ INTEGER_FIELDS: dict[str, tuple[set[str], set[str]]] = {
     "device_catalog": (DEVICE_CATALOG_INTEGERS, set()),
     "socket": (SOCKET_INTEGERS, set()),
     "chipset": (CHIPSET_INTEGERS, set()),
+    "standard": (set(), set()),
 }
 
 
@@ -563,7 +575,7 @@ def validate(only: set[str] | None = None) -> list[str]:
         for category in CATEGORIES
     }
     (brands, socs, phones, tablets, watches, pdas, gpus, cpus,
-     laptops, monitors, software, websites, catalog, sockets, chipsets) = (
+     laptops, monitors, software, websites, catalog, sockets, chipsets, standards) = (
         loaded[category] for category in CATEGORIES
     )
 
@@ -690,7 +702,7 @@ def validate(only: set[str] | None = None) -> list[str]:
         _check_range(fname, "memory_gb", rec.get("memory_gb"), 0.001, 512, errors)
         _check_number(fname, "tdp_w", rec.get("tdp_w"), 1, 3000, errors)
         if "msrp_usd" in rec:
-            _check_range(fname, "msrp_usd", rec["msrp_usd"], 50, 100000, errors)
+            _check_range(fname, "msrp_usd", rec["msrp_usd"], 1, 100000, errors)
         if rec.get("manufacturer") not in brand_slugs:
             errors.append(f"{fname}: manufacturer '{rec.get('manufacturer')}' not a known brand")
         _check_chip_path(fname, rec, "gpu", errors)
@@ -708,7 +720,9 @@ def validate(only: set[str] | None = None) -> list[str]:
         # Fractional watts are real (4.5 W mobile parts, sub-watt embedded ones).
         _check_number(fname, "tdp_w", rec.get("tdp_w"), 0, 10000, errors)
         if "msrp_usd" in rec:
-            _check_range(fname, "msrp_usd", rec["msrp_usd"], 20, 50000, errors)
+            # Lower bound 1: embedded parts launched well under $20 (Atom Z3735F $17,
+            # Quark X1000 $10).
+            _check_range(fname, "msrp_usd", rec["msrp_usd"], 1, 50000, errors)
         seg = rec.get("segment")
         if seg is not None and seg not in valid_segments:
             errors.append(f"{fname}: segment '{seg}' not in {sorted(valid_segments)}")
@@ -942,6 +956,34 @@ def validate(only: set[str] | None = None) -> list[str]:
                     f"{fname}: lives in manufacturer '{parts[1]}' but "
                     f"manufacturer='{rec.get('manufacturer')}'"
                 )
+            if parts[2] != f"{rec.get('slug')}.json":
+                errors.append(f"{fname}: filename must match slug '{rec.get('slug')}'")
+
+    for fname, rec in standards:
+        _check_required(fname, rec, STANDARD_REQUIRED, errors)
+        _check_source_urls(fname, rec, errors)
+        _check_slug(fname, rec.get("slug"), errors)
+        if "verified" in rec and not isinstance(rec["verified"], bool):
+            errors.append(f"{fname}: verified must be a boolean")
+        _check_string_list(fname, rec, "aliases", errors)
+        kind = rec.get("kind")
+        if "kind" in rec and not (isinstance(kind, str) and KIND_RE.match(kind)):
+            errors.append(f"{fname}: invalid kind '{kind}' (must be snake_case)")
+        # Kind-specific values sit under `specs` or next to `name`, never both.
+        specs = rec.get("specs")
+        if "specs" in rec and not (
+            isinstance(specs, dict) and all(key.strip() for key in specs)
+        ):
+            errors.append(f"{fname}: specs must be an object with non-empty keys")
+        elif specs:
+            for key in sorted((specs.keys() & rec.keys()) - STANDARD_FIELDS):
+                errors.append(f"{fname}: '{key}' is set both in specs and outside it")
+        parts = Path(fname).parts
+        if len(parts) != 3:
+            errors.append(f"{fname}: standards must live at 'standard/<kind>/<slug>.json'")
+        else:
+            if parts[1] != kind:
+                errors.append(f"{fname}: lives in kind '{parts[1]}' but kind='{kind}'")
             if parts[2] != f"{rec.get('slug')}.json":
                 errors.append(f"{fname}: filename must match slug '{rec.get('slug')}'")
 

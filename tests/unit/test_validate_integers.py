@@ -25,6 +25,7 @@ from app.models.smartphone import Smartphone
 from app.models.soc import SoC
 from app.models.socket import Socket
 from app.models.software import Software
+from app.models.standard import Standard
 from app.models.website import Website
 from app.schemas import (
     BrandRead,
@@ -36,6 +37,7 @@ from app.schemas import (
     SocketRead,
     SoCRead,
     SoftwareRead,
+    StandardRead,
 )
 from app.schemas.cpu import CPURead
 from app.schemas.gpu import GPURead
@@ -46,14 +48,14 @@ REPO = Path(__file__).resolve().parents[2]
 
 MODELS: dict[str, type[BaseModel]] = dict(zip(validate.CATEGORIES, (
     Brand, SoC, Smartphone, Tablet, Watch, PDA, DiscreteGPU, CPU,
-    Laptop, Monitor, Software, Website, DeviceCatalog, Socket, Chipset,
+    Laptop, Monitor, Software, Website, DeviceCatalog, Socket, Chipset, Standard,
 ), strict=True))
 READ_SCHEMAS: dict[str, type[BaseModel]] = {
     "brand": BrandRead, "soc": SoCRead, "smartphone": SmartphoneRead,
     "tablet": MobileDeviceRead, "watch": MobileDeviceRead, "pda": MobileDeviceRead,
     "gpu": GPURead, "cpu": CPURead, "laptop": LaptopRead, "monitor": MonitorRead,
     "software": SoftwareRead, "website": WebsiteRead, "device_catalog": DeviceCatalogRead,
-    "socket": SocketRead, "chipset": ChipsetRead,
+    "socket": SocketRead, "chipset": ChipsetRead, "standard": StandardRead,
 }
 
 # One record path and one integer field per category that has any.
