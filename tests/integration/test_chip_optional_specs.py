@@ -16,6 +16,7 @@ from app.database import get_session
 from app.dump import generate
 from app.main import app
 from app.seed import seed
+from app.static_api import rewrite_urls
 
 SRC = ["https://example.com"]
 # category -> (resource, folder of the bare record, folder of the full one,
@@ -137,7 +138,7 @@ def test_chip_without_specs_round_trip(
         dumped = json.loads(
             (output_dir / "v1" / resource / "chip-bare" / "index.json").read_text("utf-8")
         )
-        assert dumped == detail
+        assert dumped == rewrite_urls(detail, "")
     finally:
         test_engine.dispose()
 
@@ -203,7 +204,7 @@ def test_chip_release_date_precision_round_trip(
             dumped = json.loads(
                 (output_dir / "v1" / resource / slug / "index.json").read_text("utf-8")
             )
-            assert dumped == detail
+            assert dumped == rewrite_urls(detail, "")
     finally:
         test_engine.dispose()
 

@@ -30,17 +30,58 @@ TechAPI already anticipated this: SPEC Section 4.2 (DB -> static dump), Section 
 
 `python -m app.dump` seeds a database, then **replays the real API
 endpoints through an in-process client** and writes each response to disk. The
-static files therefore byte-match the live API (no serialization drift).
+static files therefore carry the live API's data (no serialization drift). The
+only difference is the links: every `url` in a response becomes the address of
+the static file, `<base>/v1/<collection>/<slug>/index.json`, so it opens as
+written. `<base>` is the public address of the site:
+
+```bash
+python -m app.dump --output dump \
+  --base-url https://gettechapi.github.io/TechAPI \
+  --data-version data-2026.12.11
+```
+
+`--base-url` and `--data-version` default to `$TECHAPI_BASE_URL` and
+`$TECHAPI_DATA_VERSION`. Without a base the links are root-relative
+(`/v1/.../index.json`); without a version the manifest's `data_version` is `null`.
 
 Output layout (under `dump/`):
 
 ```text
-dump/v1/index.json                              # manifest: collections + counts
-dump/v1/smartphones/index.json                  # { count, results: [all refs] }
-dump/v1/smartphones/galaxy-s25/index.json       # full detail (== GET /v1/smartphones/galaxy-s25)
+dump/openapi.json                               # describes the static site (servers = base)
+dump/v1/index.json                              # manifest
+dump/v1/recent.json                             # 100 most recently changed records
+dump/v1/smartphones/index.json                  # { count, next, previous, results: [all refs] }
+dump/v1/smartphones/all.json                    # { count, results: [every full record] }
+dump/v1/smartphones/search.json                 # { count, fields, rows }: one row per record
+dump/v1/smartphones/galaxy-s25/index.json       # full detail (GET /v1/smartphones/galaxy-s25)
 dump/v1/smartphones/galaxy-s25/score/index.json # score sidecar
 dump/v1/socs/... /v1/gpus/... /v1/cpus/... /v1/brands/...
 ```
+
+- **Manifest** (`v1/index.json`): `version` (`v1`), `data_version` (the data
+  release), `generated_at` (UTC), `recent_url`, and per collection `count`,
+  `url` (list file), `bulk_url`, `search_url` and, for scored collections,
+  `scored`.
+- **Bulk** (`all.json`): every full record, compact JSON. When it would be over
+  90 MB (GitHub Pages refuses files over 100 MB) the collection gets
+  `all/<brand>.json` instead, one per brand or manufacturer (records without one
+  go by the first character of their slug), and `all/index.json` lists the parts
+  with their counts, sizes and URLs. The manifest's `bulk_url` names whichever
+  exists.
+- **Search** (`search.json`): `fields` names the columns, `rows` holds one array
+  per record in list order. Every collection has `slug`, `name`, `brand` (brand
+  or manufacturer slug) and `year`; smartphones and tablets add `soc`, `ram_gb`,
+  `storage_options_gb`, `battery_mah`, `display.size_inch`; CPUs add `cores`,
+  `threads`, `socket_slug`; GPUs add `memory_gb`; laptops add `cpu_name`,
+  `gpu_name`, `ram_gb`. A linked record (`soc`) is given by its slug.
+- **Recent** (`recent.json`): `slug`, `name`, `collection`, `url`, `updated_at`
+  of the 100 most recently changed records, newest first. Brands and GPUs carry
+  no `updated_at` and are not listed.
+- **OpenAPI** (`openapi.json`): the live schema reduced to the list, detail and
+  score files, every path ending in `/index.json`, no query parameters, plus
+  the manifest, recent, bulk and search files; `servers` is the base. The live
+  app's `/openapi.json` is unchanged.
 
 A static consumer just fetches, e.g.
 `https://<host>/v1/smartphones/galaxy-s25/index.json`.

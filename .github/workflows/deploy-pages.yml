@@ -46,7 +46,8 @@ jobs:
       - name: Generate static JSON dump + openapi.json
         env:
           TECHAPI_DATA_DIR: ${{ github.workspace }}/TechAPI/data
-        run: python -m app.dump --output dump
+        # Links in the dump are written as absolute URLs under the site's base.
+        run: python -m app.dump --output dump --base-url https://gettechapi.github.io/TechEngine
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

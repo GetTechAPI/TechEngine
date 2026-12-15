@@ -16,6 +16,7 @@ from app.database import get_session
 from app.dump import generate
 from app.main import app
 from app.seed import seed
+from app.static_api import rewrite_urls
 
 SRC = ["https://example.com"]
 # category -> (resource, the specs that may be unknown)
@@ -116,7 +117,7 @@ def test_device_without_specs_round_trip(
         dumped = json.loads(
             (output_dir / "v1" / resource / "device-bare" / "index.json").read_text("utf-8")
         )
-        assert dumped == detail
+        assert dumped == rewrite_urls(detail, "")
     finally:
         test_engine.dispose()
 

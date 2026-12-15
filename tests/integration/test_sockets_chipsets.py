@@ -16,6 +16,7 @@ from app.database import get_session
 from app.dump import generate
 from app.main import app
 from app.seed import seed
+from app.static_api import rewrite_urls
 
 SRC = ["https://example.com"]
 
@@ -136,7 +137,7 @@ def test_cpu_socket_link(parts_client: tuple[TestClient, Path]) -> None:
     dumped = json.loads(
         (output_dir / "v1" / "cpus" / "example-c1" / "index.json").read_text("utf-8")
     )
-    assert dumped == linked
+    assert dumped == rewrite_urls(linked, "")
 
     schema = client.get("/openapi.json").json()["components"]["schemas"]["CPURead"]
     assert "socket_slug" in schema["properties"]
@@ -195,10 +196,13 @@ def test_parts_dump(parts_client: tuple[TestClient, Path]) -> None:
         dumped = json.loads(
             (output_dir / "v1" / resource / slug / "index.json").read_text("utf-8")
         )
-        assert dumped == client.get(f"/v1/{resource}/{slug}").json()
+        assert dumped == rewrite_urls(client.get(f"/v1/{resource}/{slug}").json(), "")
         assert not (output_dir / "v1" / resource / slug / "score").exists()
     manifest = json.loads((output_dir / "v1" / "index.json").read_text("utf-8"))
-    assert manifest["collections"]["chipsets"] == {"count": 2, "url": "/v1/chipsets/index.json"}
+    assert manifest["collections"]["chipsets"] == {
+        "count": 2, "url": "/v1/chipsets/index.json",
+        "bulk_url": "/v1/chipsets/all.json", "search_url": "/v1/chipsets/search.json",
+    }
 
 
 def test_seed_rejects_an_unknown_socket(tmp_path: Path) -> None:

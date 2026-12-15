@@ -16,6 +16,7 @@ from app.database import get_session
 from app.dump import generate
 from app.main import app
 from app.seed import seed
+from app.static_api import rewrite_urls
 from tests.integration.device_catalog_fixtures import ensure_device_catalog_fixtures
 
 SRC = ["https://example.com/supported_devices.csv"]
@@ -147,6 +148,6 @@ def test_identity_records_round_trip(
         out = tmp_path / "dump"
         assert generate(client, out, ["device-catalog"]) == {"device-catalog": 2}
         dumped = json.loads((out / "v1/device-catalog/nc-watch/index.json").read_text("utf-8"))
-        assert dumped == entry
+        assert dumped == rewrite_urls(entry, "")
     finally:
         test_engine.dispose()

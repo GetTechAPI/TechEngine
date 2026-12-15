@@ -16,6 +16,7 @@ from app.dump import generate
 from app.main import app
 from app.schemas.mobile_device import MobileDeviceRead
 from app.seed import seed
+from app.static_api import rewrite_urls
 
 
 @pytest.mark.parametrize(
@@ -107,7 +108,7 @@ def test_mobile_specs_round_trip(
         dumped = json.loads(
             (output_dir / "v1" / resource / "device-base" / "index.json").read_text("utf-8")
         )
-        assert dumped == detail
+        assert dumped == rewrite_urls(detail, "")
     finally:
         test_engine.dispose()
 

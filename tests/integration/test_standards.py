@@ -16,6 +16,7 @@ from app.database import get_session
 from app.dump import generate
 from app.main import app
 from app.seed import seed
+from app.static_api import rewrite_urls
 
 SRC = ["https://example.com"]
 
@@ -141,11 +142,12 @@ def test_standards_dump(standards_client: tuple[TestClient, Path]) -> None:
         dumped = json.loads(
             (output_dir / "v1" / "standards" / slug / "index.json").read_text("utf-8")
         )
-        assert dumped == client.get(f"/v1/standards/{slug}").json()
+        assert dumped == rewrite_urls(client.get(f"/v1/standards/{slug}").json(), "")
         assert not (output_dir / "v1" / "standards" / slug / "score").exists()
     manifest = json.loads((output_dir / "v1" / "index.json").read_text("utf-8"))
     assert manifest["collections"]["standards"] == {
         "count": 4, "url": "/v1/standards/index.json",
+        "bulk_url": "/v1/standards/all.json", "search_url": "/v1/standards/search.json",
     }
     schemas = json.loads((output_dir / "openapi.json").read_text("utf-8"))
     assert "StandardRead" in schemas["components"]["schemas"]
@@ -173,10 +175,11 @@ def test_dump_without_standard_records(
         listing = json.loads(
             (output_dir / "v1" / "standards" / "index.json").read_text("utf-8")
         )
-        assert listing == {"count": 0, "results": []}
+        assert listing == {"count": 0, "next": None, "previous": None, "results": []}
         manifest = json.loads((output_dir / "v1" / "index.json").read_text("utf-8"))
         assert manifest["collections"]["standards"] == {
             "count": 0, "url": "/v1/standards/index.json",
+            "bulk_url": "/v1/standards/all.json", "search_url": "/v1/standards/search.json",
         }
         assert manifest["collections"]["brands"]["count"] == 1
 
