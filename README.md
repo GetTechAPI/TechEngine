@@ -1,36 +1,108 @@
 # TechEngine
 
-> **Validation, ingestion, and serving engine for the [TechAPI](https://github.com/GetTechAPI/TechAPI) dataset.**
+The engine behind [TechAPI](https://github.com/GetTechAPI/TechAPI): it validates the dataset, serves it as a read-only JSON API, and generates the static API on GitHub Pages.
 
-[![test](https://github.com/GetTechAPI/TechEngine/actions/workflows/test.yml/badge.svg)](https://github.com/GetTechAPI/TechEngine/actions/workflows/test.yml)
-&nbsp;Code: **MIT** - Data: lives in **[TechAPI](https://github.com/GetTechAPI/TechAPI)** (CC-BY-SA 4.0)
+16 collections · [releases](https://github.com/GetTechAPI/TechEngine/releases) · [![test](https://github.com/GetTechAPI/TechEngine/actions/workflows/test.yml/badge.svg)](https://github.com/GetTechAPI/TechEngine/actions/workflows/test.yml)
 
-TechEngine owns everything *around* the data: schema validation, the FastAPI
-read API, the static JSON dump generator, the engine's own landing site,
-coverage checks, the ingestion/refresh collectors and the verification tiers.
-Nothing here runs on a schedule; collectors run only when a maintainer
-dispatches them.
+## Quick start
 
-The dataset and the public-facing playground site live in
-[TechAPI](https://github.com/GetTechAPI/TechAPI) so each can be versioned,
-mirrored, and licensed independently. The site shipped in this repo is the
-engine's own landing: what TechEngine is, what it runs, and links out to docs.
+Use the published API without installing anything:
 
-## Layout
+```bash
+curl https://gettechapi.github.io/TechAPI/v1/index.json
+curl https://gettechapi.github.io/TechAPI/v1/cpus/ryzen-9-9950x3d/index.json
+```
+
+Run the engine locally in about five minutes (Python 3.12, git):
+
+```bash
+git clone https://github.com/GetTechAPI/TechAPI.git           # the data
+git clone https://github.com/GetTechAPI/TechEngine.git         # this repo, beside it
+cd TechEngine
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+python -m app.validate                       # check the dataset
+python -m app.seed                           # dataset -> ./techapi.db (SQLite)
+uvicorn app.main:app                         # serve
+curl localhost:8000/v1/cpus/ryzen-9-9950x3d
+```
+
+Seeding the whole dataset takes a few minutes. Interactive docs are at
+`localhost:8000/scalar`. To build the static API (this also seeds; the whole
+dataset takes about 45 minutes, so `--only cpus` builds one collection; its
+links to other collections, such as the brand, open only after a full build):
+
+```bash
+python -m app.dump --output dump --base-url http://localhost:8001 --only cpus
+python -m http.server 8001 --directory dump  # then open localhost:8001/v1/index.json
+```
+
+`TECHAPI_DATA_DIR=/path/to/TechAPI/data` points the engine at a dataset in another place.
+
+## What is in it
+
+- **Validator** (`python -m app.validate`, `integrity_check.py --strict`): required fields, types, ranges, paths, unique slugs, links between records. TechAPI's pull requests and releases are gated by it.
+- **API** (FastAPI): `GET /v1/<collection>` (paged list, filters, sorting) and `GET /v1/<collection>/<slug>` for 16 collections: `brands`, `socs`, `smartphones`, `tablets`, `watches`, `pdas`, `gpus`, `cpus`, `laptops`, `monitors`, `software`, `websites`, `device-catalog`, `sockets`, `chipsets`, `standards`. Smartphones, SoCs, CPUs and GPUs also have `/score`.
+- **Static dump** (`python -m app.dump`): the same responses as files, plus a manifest, one bulk file and one search file per collection, and the 100 most recently changed records. See [docs/DATA_PIPELINE.md](docs/DATA_PIPELINE.md).
+- **Scores**: 0–100 indexes with an era percentile and tier, from benchmarks and specs ([docs/FIELDS.md](docs/FIELDS.md#scores), weights in `config/scoring.yaml`).
+- **Collectors and checks**: draft new records, refresh benchmarks, and check records against their cited sources. They run only when a maintainer starts them.
+
+Every field of every collection, with its unit and meaning, is listed in [docs/FIELDS.md](docs/FIELDS.md).
+
+## Stability and versioning
+
+TechEngine uses semantic versioning (`vX.Y.Z`). The public surface is the JSON the API and the dump return, the files the dump writes, the command-line options, and the dataset layout the validator accepts. A change that breaks any of these needs a new major version. Details: [VERSIONING.md](VERSIONING.md). The data has its own policy: [TechAPI's VERSIONING.md](https://github.com/GetTechAPI/TechAPI/blob/main/VERSIONING.md).
+
+## Found a mistake?
+
+- A wrong or missing value in the data: [report it on TechAPI](https://github.com/GetTechAPI/TechAPI/issues/new/choose) with a source.
+- A bug in the engine, the API or the dump: [open an issue here](https://github.com/GetTechAPI/TechEngine/issues/new/choose).
+
+## License
+
+Code: [MIT](LICENSE). The dataset lives in [TechAPI](https://github.com/GetTechAPI/TechAPI) under CC BY-SA 4.0.
+
+## Contributing
+
+Start with the [organization's contributing guide](https://github.com/GetTechAPI/.github/blob/main/CONTRIBUTING.md). For this repository:
+
+- `ruff check app tests`, `mypy app` and `pytest` must pass. Tests run against a TechAPI checkout (see [How the engine finds the dataset](#how-the-engine-finds-the-dataset)).
+- A new or changed response field needs a description in `app/schemas/field_docs.py`, then run `python -m app.fields_doc` to update `docs/FIELDS.md`. A test fails otherwise.
+- Commits, pull requests and docs are in English.
+
+### How to add a collection
+
+The `standards` collection ([#163](https://github.com/GetTechAPI/TechEngine/pull/163)) is the worked example. A new category `widget`, served as `/v1/widgets`, touches:
+
+1. `app/categories.py`: add `widget` to `CATEGORIES` and `widgets` to `COLLECTIONS`. The dump, the integrity scan and the category-wide tests follow this list.
+2. `app/validate.py`: the required fields (`STANDARD_REQUIRED`), the integer fields (`INTEGER_FIELDS["standard"]`), and a loop that checks each file. That loop checks the path rule (for standards, `standard/<kind>/<slug>.json`: the folder equals `kind` and the filename equals `slug`) and slug uniqueness. A missing folder must give an empty collection, not an error.
+3. `app/models/standard.py`: the SQLModel table. Register it in `app/models/__init__.py`.
+4. `app/seed.py`: read the files into rows (`_STANDARD_FIELDS` and the standards block).
+5. `app/schemas/standard.py` (`StandardRead`): the response, plus `standard_read` in `app/schemas/serializers.py` and the export in `app/schemas/__init__.py`.
+6. `app/routers/standards.py`: list and detail endpoints, with filters (`?kind=`) and sorting. Include the router in `app/main.py`.
+7. `app/schemas/field_docs.py`: describe every new field, then run `python -m app.fields_doc`.
+8. Tests: `tests/unit/test_validate_standards.py` (validator rules) and `tests/integration/test_standards.py` (seed, endpoints, dump, missing or empty folder). Update the tests that count categories.
+9. Docs: this README and `docs/SPEC.md`.
+
+Scored collections also need a scorer in `app/services/scoring/` and a `/score` route; see `SCORED` in `app/dump.py`.
+
+## Repository layout
 
 ```text
 app/                   # the engine (the one installable Python package)
   main.py              # FastAPI entry point; mounts every router under /v1
-  routers/             # /v1 routes, one module per collection (list below)
+  routers/             # /v1 routes, one module per collection
   models/              # SQLModel tables
-  schemas/             # Pydantic response models + serializers
+  schemas/             # Pydantic response models, serializers, field descriptions
   services/scoring/    # 0-100 scores, weights from config/scoring.yaml
   data_root.py         # finds the TechAPI dataset (see below)
-  categories.py        # the 13 dataset categories and their collection names
+  categories.py        # the 16 dataset categories and their collection names
   validate.py          # schema/range/uniqueness checks on the dataset
   soc_names.py         # SoC name rules: placeholder names, one key per chip
   seed.py              # dataset -> SQL database
   dump.py              # API -> static JSON tree (./dump)
+  static_api.py        # links, OpenAPI and search rows for the static dump
+  fields_doc.py        # schemas -> docs/FIELDS.md
   coverage/            # upstream-vs-curated gap report
   ingest/              # collectors: draft new records, refresh benchmarks
   verify/              # trust tiers 0-3, verified promotion, backfill tools
@@ -38,7 +110,7 @@ config/scoring.yaml    # scoring weights and reference scales
 integrity_check.py     # whole-dataset anomaly scan (the --strict gate), incl. duplicate chips
 tests/                 # unit/, integration/, verify/
 site/                  # Astro landing page, deployed to GitHub Pages
-docs/                  # SPEC, DATA_PIPELINE, DEVELOPMENT
+docs/                  # SPEC, FIELDS, DATA_PIPELINE, DEVELOPMENT
 .github/workflows/     # CI; every workflow is listed below
 Dockerfile, docker-compose.yml   # API + Postgres, dataset mounted (see Docker)
 ```
@@ -49,7 +121,9 @@ Routes under `/v1`: `health`, `version`, `brands`, `socs`, `smartphones`,
 Dataset folders are singular
 (`cpu/`), routes are plural (`/v1/cpus`); `app/categories.py` holds the mapping.
 
-**How the engine finds the dataset.** This repo holds no data. Every entry
+### How the engine finds the dataset
+
+This repo holds no data. Every entry
 point asks `app/data_root.py`, which returns the first of: the
 `TECHAPI_DATA_DIR` environment variable; `../data` (this repo checked out as
 TechAPI's `TechEngine` submodule); `../TechAPI/data` (the two repos cloned side
@@ -69,7 +143,7 @@ verify-promote.yml   # workflow_call: Tier 1-3 checks + verified promotion patch
 final-check.yml      # label-triggered checks + one TechEngineBot comment
 ```
 
-## How The Two Repos Connect
+### How the two repos connect
 
 Both repos live in the **GetTechAPI** org. TechAPI pins this repo as its
 `TechEngine` git **submodule** (a clickable `@ <sha>` pin); this repo does not
@@ -92,23 +166,7 @@ PR. No workflow pushes or opens a PR. The
 engine that runs is the TechEngine commit TechAPI pins as its submodule.
 Crawlers identify themselves with a `TechEngine-*` User-Agent.
 
-Every Python entry point reads data from a **TechAPI checkout**. The location
-can be overridden via `TECHAPI_DATA_DIR`; by default TechEngine supports both
-layouts: `TechAPI/TechEngine` as TechAPI's submodule and `TechAPI` beside
-`TechEngine` (see Layout).
-
-## Quickstart
-
-```bash
-git clone https://github.com/GetTechAPI/TechAPI.git ../TechAPI   # data source
-pip install -e ".[dev]"
-python -m app.validate          # check data integrity
-python -m app.seed              # dataset -> ./techapi.db (SQLite)
-uvicorn app.main:app --reload   # serve; curl localhost:8000/v1/cpus/ryzen-9-9950x3d
-python -m app.dump              # generate ./dump/v1/... static tree
-```
-
-`TECHAPI_DATA_DIR=/path/to/TechAPI/data` overrides the data location.
+### Dataset rules the validator enforces
 
 A device record (smartphone, tablet, watch, PDA, laptop, monitor) needs only
 its identity and a source: `slug`, `name`, `brand`, `source_urls`, `verified`.
@@ -177,7 +235,7 @@ The API seeds the database from the mount before it serves, which takes a
 while on the full dataset. The image has no git, so record timestamps are the
 seed time. No workflow builds or uses these files.
 
-## Roadmap
+### Roadmap
 
 - [x] Split out from TechAPI; sibling-checkout data pipeline
 - [x] **Coverage gap detector** - diff curated dataset vs upstream catalogs
@@ -188,9 +246,6 @@ seed time. No workflow builds or uses these files.
   manual dispatch since ADR-017 (`ingest.yml`)
 - [x] **Refresh pipeline** - live benchmark enrichment -> full-dataset
   integrity gate -> TechAPI PR; manual dispatch since ADR-017 (`refresh.yml`)
+- [x] **Static API** - links that open on Pages, bulk, search and recent files
+  ([#164](https://github.com/GetTechAPI/TechEngine/pull/164))
 - [ ] More sources (Intel ARK, AMD product pages, TechPowerUp DB)
-
-## License
-
-Code is licensed under the [MIT License](LICENSE). The dataset (in TechAPI) is
-licensed CC-BY-SA 4.0 separately.
