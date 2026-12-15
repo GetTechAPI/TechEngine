@@ -15,6 +15,7 @@ from app.dump import (
     generate,
     resolve_collections,
 )
+from app.static_api import rewrite_urls
 from tests.integration.mobile_device_fixtures import ensure_mobile_device_fixtures
 
 
@@ -31,7 +32,9 @@ def test_dump_writes_list_detail_and_manifest(client: TestClient, tmp_path: Path
     assert detail_file.exists()
     detail = json.loads(detail_file.read_text())
     assert detail["slug"] == "ipad-pro-11-m4-wifi-8gb-256gb"
-    assert detail == client.get("/v1/tablets/ipad-pro-11-m4-wifi-8gb-256gb").json()
+    live = client.get("/v1/tablets/ipad-pro-11-m4-wifi-8gb-256gb").json()
+    assert detail == rewrite_urls(live, "")
+    assert detail["url"] == "/v1/tablets/ipad-pro-11-m4-wifi-8gb-256gb/index.json"
 
     # Combined list file holds every item.
     listing = json.loads((tmp_path / "v1" / "tablets" / "index.json").read_text())
@@ -48,7 +51,7 @@ def test_dump_writes_scores_and_scored_count(client: TestClient, tmp_path: Path)
     assert score_file.exists()
     score = json.loads(score_file.read_text())
     assert score["algorithm_version"] == "2.0.0"
-    assert score == client.get("/v1/cpus/core-i9-14900k/score").json()
+    assert score == rewrite_urls(client.get("/v1/cpus/core-i9-14900k/score").json(), "")
 
     manifest = json.loads((tmp_path / "v1" / "index.json").read_text())
     cpus = manifest["collections"]["cpus"]

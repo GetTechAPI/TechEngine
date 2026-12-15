@@ -16,6 +16,7 @@ from app.database import get_session
 from app.dump import generate
 from app.main import app
 from app.seed import seed
+from app.static_api import rewrite_urls
 
 SRC = ["https://example.com"]
 PHONE: dict[str, Any] = {
@@ -93,7 +94,7 @@ def test_phone_without_soc_round_trip(
         dumped = json.loads(
             (output_dir / "v1" / "smartphones" / "phone-base" / "index.json").read_text("utf-8")
         )
-        assert dumped == detail
+        assert dumped == rewrite_urls(detail, "")
     finally:
         test_engine.dispose()
 
