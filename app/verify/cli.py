@@ -672,7 +672,7 @@ def cmd_itemcheck(args: argparse.Namespace) -> int:
 
 def cmd_rowcheck(args: argparse.Namespace) -> int:
     """Compare records with the Wikipedia table row they cite; results are cached."""
-    categories = tuple(args.category) if args.category else tuple(rowcheck.FIELDS)
+    categories = tuple(args.category) if args.category else rowcheck.CHECKED
     records = load_all(categories)
     cache = promote.load_crossref_cache(rowcheck.CACHE_PATH)
     store = rowcheck.PageStore(
@@ -994,7 +994,7 @@ def build_parser() -> argparse.ArgumentParser:
     cr.set_defaults(func=cmd_crossref)
 
     rc = sub.add_parser("rowcheck", help="Tier 2: compare with the cited Wikipedia table row")
-    rc.add_argument("--category", nargs="*", choices=tuple(rowcheck.FIELDS))
+    rc.add_argument("--category", nargs="*", choices=rowcheck.CHECKED)
     rc.add_argument("--max", type=int, default=None, help="cap records examined")
     rc.add_argument("--min-interval", type=float, default=1.5, help="seconds between articles")
     rc.add_argument("--recheck", action="store_true", help="ignore cached results")
