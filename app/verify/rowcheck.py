@@ -623,6 +623,11 @@ FIELDS: dict[str, tuple[FieldSpec, ...]] = {
     ),
 }
 
+# Standards have one field list per kind (``app.verify.standards``).
+STANDARD = "standard"
+# Every category the row check reads.
+CHECKED: tuple[str, ...] = (*FIELDS, STANDARD)
+
 # Columns that name the row. The first column is the fallback.
 NAME_LABELS: dict[str, re.Pattern[str]] = {
     "socket": re.compile(r"socket name|^socket$|\bname\b", re.IGNORECASE),
@@ -951,6 +956,10 @@ def match_rows(rec: dict[str, Any], category: str, page: Page) -> list[RowMatch]
 
 
 def check_record(rec: dict[str, Any], category: str, page: Page) -> Decision:
+    if category == STANDARD:
+        from . import standards  # its own field lists and readers, same bar
+
+        return standards.check_record(rec, page)
     rows = match_rows(rec, category, page)
     if not rows:
         return Decision(NOTFOUND)
@@ -958,8 +967,14 @@ def check_record(rec: dict[str, Any], category: str, page: Page) -> Decision:
     # fits them all. Where one of them names the record, that is the one.
     if any(r.named and page.tables[r.table].infobox for r in rows):
         rows = [r for r in rows if r.named]
+    return decide_rows(rows, weak_fields(category))
+
+
+def decide_rows(rows: list[RowMatch], weak: frozenset[str] = frozenset()) -> Decision:
+    """The verdict over every row that names the record: a clean row with
+    :data:`MIN_AGREEMENTS` counted fields confirms; conflicts on every row
+    contradict; anything else is insufficient."""
     clean = [r for r in rows if not r.conflicts]
-    weak = weak_fields(category)
 
     def strength(row: RowMatch) -> int:
         return len(set(row.agreements) - weak)
