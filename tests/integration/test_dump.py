@@ -44,6 +44,18 @@ def test_dump_writes_list_detail_and_manifest(client: TestClient, tmp_path: Path
     manifest = json.loads((tmp_path / "v1" / "index.json").read_text())
     assert set(manifest["collections"].keys()) == set(collections)
 
+    # Search rows of a variant carry its model key and launch price, read by name.
+    for collection, slug, model, price in (
+        ("tablets", "ipad-pro-11-m4-wifi-8gb-256gb", "ipad-pro-11-m4", 999),
+        ("watches", "galaxy-watch-global-bluetooth-42mm", "galaxy-watch", 329),
+    ):
+        search = json.loads((tmp_path / "v1" / collection / "search.json").read_text())
+        rows = [dict(zip(search["fields"], row, strict=True)) for row in search["rows"]]
+        row = next(r for r in rows if r["slug"] == slug)
+        assert row["base_model_slug"] == model
+        assert row["msrp_usd"] == price
+        assert all(r["base_model_slug"] for r in rows)  # every row has a group key
+
 
 def test_dump_writes_scores_and_scored_count(client: TestClient, tmp_path: Path) -> None:
     generate(client, output_dir=tmp_path, collections=["cpus"])

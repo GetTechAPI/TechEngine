@@ -88,7 +88,10 @@ def _extra_paths(collections: list[str]) -> dict[str, Any]:
         paths[f"{PREFIX}/{collection}/search.json"] = get(
             f"Search index for {collection}",
             "One compact row per record: `fields` names the columns, `rows` holds one "
-            "array per record in the same order.",
+            "array per record in the same order. Read columns by name from `fields`: "
+            "columns may be added in any minor release. Collections with model "
+            "variants carry `base_model_slug` (the record's own slug for a base "
+            "model) to group them by, and `msrp_usd`.",
             collection,
         )
     return paths
@@ -134,13 +137,19 @@ def static_openapi(
 # --- Search rows -----------------------------------------------------------------
 
 BASE_FIELDS = ["slug", "name", "brand", "year"]
+# Collections whose records are variants of a base model (memory, region…). Their
+# rows lead with the model key, so a client can group variants into one result,
+# and end with the launch price.
+MODEL_KEY = "base_model_slug"
+PRICE = "msrp_usd"
 _MOBILE = ["soc", "ram_gb", "storage_options_gb", "battery_mah", "display.size_inch"]
 EXTRA_FIELDS: dict[str, list[str]] = {
-    "smartphones": _MOBILE,
-    "tablets": _MOBILE,
+    "smartphones": [MODEL_KEY, *_MOBILE, PRICE],
+    "tablets": [MODEL_KEY, *_MOBILE, PRICE],
+    "watches": [MODEL_KEY, PRICE],
     "cpus": ["cores", "threads", "socket_slug"],
     "gpus": ["memory_gb"],
-    "laptops": ["cpu_name", "gpu_name", "ram_gb"],
+    "laptops": [MODEL_KEY, "cpu_name", "gpu_name", "ram_gb", PRICE],
 }
 _DATE_FIELDS = ("release_date", "launch_date")
 _YEAR_FIELDS = ("release_year", "founded_year")
@@ -172,6 +181,8 @@ def year_of(record: dict[str, Any]) -> int | None:
 
 
 def _field(record: dict[str, Any], name: str) -> Any:
+    if name == MODEL_KEY:
+        return record.get(MODEL_KEY) or record.get("slug")  # a base model is its own group
     value: Any = record
     for part in name.split("."):
         value = value.get(part) if isinstance(value, dict) else None
