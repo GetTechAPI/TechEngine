@@ -70,11 +70,16 @@ dump/v1/socs/... /v1/gpus/... /v1/cpus/... /v1/brands/...
   with their counts, sizes and URLs. The manifest's `bulk_url` names whichever
   exists.
 - **Search** (`search.json`): `fields` names the columns, `rows` holds one array
-  per record in list order. Every collection has `slug`, `name`, `brand` (brand
-  or manufacturer slug) and `year`; smartphones and tablets add `soc`, `ram_gb`,
-  `storage_options_gb`, `battery_mah`, `display.size_inch`; CPUs add `cores`,
-  `threads`, `socket_slug`; GPUs add `memory_gb`; laptops add `cpu_name`,
-  `gpu_name`, `ram_gb`. A linked record (`soc`) is given by its slug.
+  per record in list order. Read a column by its name in `fields`, never by
+  position: columns may be added in any minor release. Every collection has
+  `slug`, `name`, `brand` (brand or manufacturer slug) and `year`. Smartphones,
+  tablets, watches and laptops then add `base_model_slug`, the model a variant
+  (memory, region…) belongs to and the record's own slug for a base model, so
+  every row has a key to group results by; they end with `msrp_usd` (launch
+  price, may be null). In between, smartphones and tablets add `soc`, `ram_gb`,
+  `storage_options_gb`, `battery_mah`, `display.size_inch`, and laptops add
+  `cpu_name`, `gpu_name`, `ram_gb`. CPUs add `cores`, `threads`, `socket_slug`;
+  GPUs add `memory_gb`. A linked record (`soc`) is given by its slug.
 - **Recent** (`recent.json`): `slug`, `name`, `collection`, `url`, `updated_at`
   of the 100 most recently changed records, newest first. Brands and GPUs carry
   no `updated_at` and are not listed.
