@@ -267,6 +267,7 @@ The score page `GET /v1/gpus/{slug}/score` returns [GPUScoreRead](#gpuscoreread)
 | `name` | string | yes | Display name as the source writes it. |
 | `manufacturer` | [ManufacturerRef](#manufacturerref) | yes | The company that designs the part: `slug`, `name`, `url`. |
 | `architecture` | string or null | no | Microarchitecture, e.g. `Raptor Lake`, `Zen 4`, `Ada Lovelace`. |
+| `segment` | string or null | no | Where the part is used: `desktop`, `laptop`, `workstation`, `datacenter` or `embedded`; `null` when the sources do not say. |
 | `release_date` | date or null | no | Release date (ISO 8601). A date known only to the month or year is stored as its first day; `release_date_precision` says which. |
 | `release_date_precision` | string or null | no | How exact `release_date` is: `day`, `month`, `year` or `year_estimated`; `null` means day. |
 | `msrp_usd` | integer or null | no | Launch price in US dollars (manufacturer's suggested retail price). |

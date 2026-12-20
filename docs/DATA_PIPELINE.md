@@ -79,7 +79,7 @@ dump/v1/socs/... /v1/gpus/... /v1/cpus/... /v1/brands/...
   price, may be null). In between, smartphones and tablets add `soc`, `ram_gb`,
   `storage_options_gb`, `battery_mah`, `display.size_inch`, and laptops add
   `cpu_name`, `gpu_name`, `ram_gb`. CPUs add `cores`, `threads`, `socket_slug`;
-  GPUs add `memory_gb`. A linked record (`soc`) is given by its slug.
+  GPUs add `memory_gb`, `segment`. A linked record (`soc`) is given by its slug.
 - **Recent** (`recent.json`): `slug`, `name`, `collection`, `url`, `updated_at`
   of the 100 most recently changed records, newest first. Brands and GPUs carry
   no `updated_at` and are not listed.

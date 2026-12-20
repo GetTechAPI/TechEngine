@@ -114,7 +114,7 @@ def test_model_key_and_price_columns() -> None:
 
 
 def test_other_search_rows() -> None:
-    assert search_fields("gpus")[4:] == ["memory_gb"]
+    assert search_fields("gpus")[4:] == ["memory_gb", "segment"]
     assert search_fields("software") == ["slug", "name", "brand", "year"]
     laptop = {"slug": "l", "name": "L", "brand": {"slug": "b"}, "cpu_name": "C",
               "gpu_name": None, "ram_gb": 16, "release_date": "2023"}

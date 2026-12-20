@@ -29,6 +29,7 @@ class GPURead(BaseModel):
     name: str
     manufacturer: ManufacturerRef
     architecture: str | None = None
+    segment: str | None = None
     release_date: date | None = None
     release_date_precision: str | None = None
     msrp_usd: int | None = None
