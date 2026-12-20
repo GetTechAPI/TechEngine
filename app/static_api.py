@@ -148,7 +148,7 @@ EXTRA_FIELDS: dict[str, list[str]] = {
     "tablets": [MODEL_KEY, *_MOBILE, PRICE],
     "watches": [MODEL_KEY, PRICE],
     "cpus": ["cores", "threads", "socket_slug"],
-    "gpus": ["memory_gb"],
+    "gpus": ["memory_gb", "segment"],
     "laptops": [MODEL_KEY, "cpu_name", "gpu_name", "ram_gb", PRICE],
 }
 _DATE_FIELDS = ("release_date", "launch_date")

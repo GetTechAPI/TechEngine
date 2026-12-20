@@ -189,6 +189,7 @@ def gpu_read(gpu: DiscreteGPU, manufacturer: Brand, score: GPUScore) -> GPURead:
             url=url_for("brands", manufacturer.slug),
         ),
         architecture=gpu.architecture,
+        segment=gpu.segment,
         release_date=gpu.release_date,
         release_date_precision=gpu.release_date_precision,
         msrp_usd=gpu.msrp_usd,

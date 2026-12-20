@@ -227,6 +227,10 @@ OVERRIDES: dict[str, dict[str, str]] = {
     },
     "CPUScoreRead": {"overall": "Overall score, 0–100: single 45%, multi 55%."},
     "GPUScoreRead": {"overall": "Overall score, 0–100: equals `graphics.index`."},
+    "GPURead": {
+        "segment": "Where the part is used: `desktop`, `laptop`, `workstation`, "
+                   "`datacenter` or `embedded`; `null` when the sources do not say.",
+    },
     "ScoreRead": {
         "overall": "Overall score, 0–100: performance 30%, camera 25%, battery 20%, "
                    "display 25%.",

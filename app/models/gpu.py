@@ -19,6 +19,8 @@ class DiscreteGPU(SQLModel, table=True):
     manufacturer_id: int = Field(foreign_key="brands.id", index=True)
     # None = unknown, never estimated (also the memory, clock and power specs below).
     architecture: str | None = None
+    # "desktop" | "laptop" | "workstation" | "datacenter" | "embedded"; None = unknown.
+    segment: str | None = None
     release_date: date | None = None
     # day | month | year; None = day. A month or year date stores the unknown parts as 01.
     release_date_precision: str | None = None

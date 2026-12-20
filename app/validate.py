@@ -135,6 +135,7 @@ CHIPSET_REQUIRED = {
     "verified",
 }
 CHIPSET_SEGMENTS = {"desktop", "mobile", "server", "workstation", "embedded"}
+GPU_SEGMENTS = {"desktop", "laptop", "workstation", "datacenter", "embedded"}
 STANDARD_REQUIRED = {
     "slug",
     "name",
@@ -700,6 +701,9 @@ def validate(only: set[str] | None = None) -> list[str]:
             _check_date(fname, rec["release_date"], errors)
         _check_chip_date_precision(fname, rec, errors)
         _check_range(fname, "memory_gb", rec.get("memory_gb"), 0.001, 512, errors)
+        gpu_segment = rec.get("segment")
+        if gpu_segment is not None and gpu_segment not in GPU_SEGMENTS:
+            errors.append(f"{fname}: segment '{gpu_segment}' not in {sorted(GPU_SEGMENTS)}")
         _check_number(fname, "tdp_w", rec.get("tdp_w"), 1, 3000, errors)
         if "msrp_usd" in rec:
             _check_range(fname, "msrp_usd", rec["msrp_usd"], 1, 100000, errors)
