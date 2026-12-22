@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from app import fields_doc
+from app import fields_doc, validate
 from app.categories import COLLECTIONS
 from app.main import app
 from app.schemas.field_docs import FIELDS, OVERRIDES
@@ -62,3 +63,14 @@ def test_type_rendering() -> None:
 
 def test_check_mode(capsys: Any) -> None:
     assert fields_doc.main(["--check"]) == 0
+
+
+def _listed(description: str) -> set[str]:
+    """The values a description lists in backticks, without `null`."""
+    return set(re.findall(r"`([^`]+)`", description)) - {"null"}
+
+
+def test_segment_descriptions_match_the_validator() -> None:
+    assert _listed(FIELDS["segment"]) == validate.CPU_SEGMENTS  # shared entry: CPUs
+    assert _listed(OVERRIDES["GPURead"]["segment"]) == validate.GPU_SEGMENTS
+    assert _listed(OVERRIDES["ChipsetRead"]["segment"]) == validate.CHIPSET_SEGMENTS

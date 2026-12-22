@@ -86,8 +86,8 @@ FIELDS: dict[str, str] = {
     "connectivity": "Radios and ports as the source lists them, e.g. `bluetooth`, "
                     "`wifi`, `usb`, `nfc`, `gps`, `network`, `sim`.",
     # --- CPUs ---------------------------------------------------------------------
-    "segment": "Market segment, e.g. `desktop`, `mobile`, `server`, `workstation`, "
-               "`embedded`.",
+    "segment": "Where the part is used: `desktop`, `laptop`, `hedt` (high-end desktop) "
+               "or `server`; `null` when the sources do not say.",
     "architecture": "Microarchitecture, e.g. `Raptor Lake`, `Zen 4`, `Ada Lovelace`.",
     "socket": "Socket name as the source writes it.",
     "socket_slug": "Slug of the matching record in `/v1/sockets`, when there is one.",
