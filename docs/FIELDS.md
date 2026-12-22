@@ -304,7 +304,7 @@ The score page `GET /v1/cpus/{slug}/score` returns [CPUScoreRead](#cpuscoreread)
 | `manufacturer` | [ManufacturerRef](#manufacturerref) | yes | The company that designs the part: `slug`, `name`, `url`. |
 | `release_date` | date or null | no | Release date (ISO 8601). A date known only to the month or year is stored as its first day; `release_date_precision` says which. |
 | `release_date_precision` | string or null | no | How exact `release_date` is: `day`, `month`, `year` or `year_estimated`; `null` means day. |
-| `segment` | string or null | no | Market segment, e.g. `desktop`, `mobile`, `server`, `workstation`, `embedded`. |
+| `segment` | string or null | no | Where the part is used: `desktop`, `laptop`, `hedt` (high-end desktop) or `server`; `null` when the sources do not say. |
 | `architecture` | string or null | no | Microarchitecture, e.g. `Raptor Lake`, `Zen 4`, `Ada Lovelace`. |
 | `socket` | string or null | no | Socket name as the source writes it. |
 | `socket_slug` | string or null | no | Slug of the matching record in `/v1/sockets`, when there is one. |

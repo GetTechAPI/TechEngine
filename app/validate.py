@@ -136,6 +136,7 @@ CHIPSET_REQUIRED = {
 }
 CHIPSET_SEGMENTS = {"desktop", "mobile", "server", "workstation", "embedded"}
 GPU_SEGMENTS = {"desktop", "laptop", "workstation", "datacenter", "embedded"}
+CPU_SEGMENTS = {"desktop", "laptop", "hedt", "server"}
 STANDARD_REQUIRED = {
     "slug",
     "name",
@@ -711,7 +712,6 @@ def validate(only: set[str] | None = None) -> list[str]:
             errors.append(f"{fname}: manufacturer '{rec.get('manufacturer')}' not a known brand")
         _check_chip_path(fname, rec, "gpu", errors)
 
-    valid_segments = {"desktop", "laptop", "hedt", "server"}
     for fname, rec in cpus:
         _check_required(fname, rec, CPU_REQUIRED, errors)
         _check_source_urls(fname, rec, errors)
@@ -728,8 +728,8 @@ def validate(only: set[str] | None = None) -> list[str]:
             # Quark X1000 $10).
             _check_range(fname, "msrp_usd", rec["msrp_usd"], 1, 50000, errors)
         seg = rec.get("segment")
-        if seg is not None and seg not in valid_segments:
-            errors.append(f"{fname}: segment '{seg}' not in {sorted(valid_segments)}")
+        if seg is not None and seg not in CPU_SEGMENTS:
+            errors.append(f"{fname}: segment '{seg}' not in {sorted(CPU_SEGMENTS)}")
         # Path convention: cpu/<manufacturer>/<year>/<consumer|enterprise>/<slug>.json,
         # with DEVICE_UNKNOWN_YEAR_DIR as the year when the release date is unknown and
         # CHIP_UNKNOWN_SEGMENT_DIR as the folder when the segment is unknown.
